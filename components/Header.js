@@ -8,6 +8,7 @@ import { NAV } from '@/lib/nav';
 import { useLang } from '@/lib/i18n';
 import { useAuth, displayName } from '@/lib/auth';
 import NotificationBell from './auth/NotificationBell';
+import CartButton from './shop/CartButton';
 import UserMenu, { ACCOUNT_LINKS, Avatar } from './auth/UserMenu';
 import Logo from './Logo';
 import styles from './Header.module.css';
@@ -71,6 +72,7 @@ export default function Header() {
           <Logo />
           <div className={styles.actions}>
             <LangToggle className={styles.hideXs} />
+            <CartButton />
             <NotificationBell />
             {user ? (
               <UserMenu />

@@ -1,6 +1,7 @@
 import { Poppins, Mukta, Yatra_One, Tiro_Devanagari_Sanskrit } from 'next/font/google';
 import { LanguageProvider } from '@/lib/i18n';
 import { AuthProvider } from '@/lib/auth';
+import { CartProvider } from '@/lib/shop/cart';
 import Header from '@/components/Header';
 import Footer from '@/components/Footer';
 import './globals.css';
@@ -61,9 +62,11 @@ export default function RootLayout({ children }) {
         </noscript>
         <LanguageProvider>
           <AuthProvider>
-            <Header />
-            <main>{children}</main>
-            <Footer />
+            <CartProvider>
+              <Header />
+              <main>{children}</main>
+              <Footer />
+            </CartProvider>
           </AuthProvider>
         </LanguageProvider>
       </body>

@@ -20,6 +20,7 @@ import HeroArt from './HeroArt';
 import SeoContent from './SeoContent';
 import ManobalSection from './ManobalSection';
 import KarmkandSection from './KarmkandSection';
+import RatnaShopSection from './RatnaShopSection';
 import PalmistrySection from './PalmistrySection';
 import PrashnaSection from './PrashnaSection';
 import FreeReadingsSection from './FreeReadingsSection';
@@ -471,6 +472,9 @@ export default function HomeClient() {
             </Reveal>
           </div>
         </section>
+
+        {/* Ratna Bhandar (gem shop) teaser */}
+        <RatnaShopSection />
 
         {/* Karmkand explainer */}
         <KarmkandSection />
