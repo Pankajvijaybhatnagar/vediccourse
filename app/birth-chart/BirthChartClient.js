@@ -9,6 +9,7 @@ import { lifePath, mulank, MEANINGS } from '@/lib/numerology';
 import { useLang } from '@/lib/i18n';
 import BirthPlacePicker from '@/components/BirthPlacePicker';
 import Phaladesh from './Phaladesh';
+import JanmaVivran from './JanmaVivran';
 import NorthIndianChart from '@/components/NorthIndianChart';
 import ManglikMeter from '@/components/ManglikMeter';
 import styles from './birthchart.module.css';
@@ -179,6 +180,8 @@ export default function BirthChartClient() {
               </div>
             </div>
 
+            <JanmaVivran kundli={k} name={result.name} />
+
             <div className={styles.grid}>
               <div className={`card ${styles.chartCard} fade-up`}>
                 <h3>{t({ en: 'Lagna Chart (D1)', hi: 'लग्न कुंडली (D1)' })}</h3>
@@ -248,7 +251,7 @@ export default function BirthChartClient() {
                 </ol>
               </div>
 
-              <div className={`card fade-up ${styles.manglik} ${k.manglik ? styles.isManglik : styles.notManglik}`}>
+              <div id="manglik" className={`card fade-up ${styles.manglik} ${k.manglik ? styles.isManglik : styles.notManglik}`}>
                 <h3>{t({ en: 'Manglik Dosha', hi: 'मांगलिक दोष' })}</h3>
                 <ManglikMeter data={k.manglikInfo} />
                 {k.manglik && (
