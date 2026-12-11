@@ -197,7 +197,7 @@ function MoonCard({ role, name, info, kundli }) {
       <div className={styles.chartWrap}>
         <h4>{t({ en: 'Lagna Chart (D1)', hi: 'लग्न कुंडली (D1)' })}</h4>
         <NorthIndianChart kundli={kundli} label={t({ en: `Lagna chart of ${name}`, hi: `${name} की लग्न कुंडली` })} />
-        <p className={styles.chartNote}>{t({ en: 'Numbers show the rashi in each house · * retrograde', hi: 'अंक प्रत्येक भाव की राशि दर्शाते हैं · * वक्री' })}</p>
+        <p className={styles.chartNote}>{t({ en: 'Numbers show the rashi in each house · R = retrograde · C = combust', hi: 'अंक प्रत्येक भाव की राशि दर्शाते हैं · व = वक्री · अ = अस्त' })}</p>
       </div>
       <Link href={`/palmistry?gender=${role === 'boy' ? 'male' : 'female'}&name=${encodeURIComponent(name)}`} className={`btn btn-ghost btn-block ${styles.palmBtn}`}>
         <Hand size={16} /> {role === 'boy' ? t({ en: 'Read palm (right hand)', hi: 'हस्त रेखा पढ़ें (दायाँ हाथ)' }) : t({ en: 'Read palm (left hand)', hi: 'हस्त रेखा पढ़ें (बायाँ हाथ)' })}

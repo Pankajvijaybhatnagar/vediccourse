@@ -3,19 +3,19 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
-  AppWindow, ArrowRight, Baby, Bath, BedDouble, ChefHat, ChevronLeft, ChevronRight, CircleCheck, CloudRain, Compass,
-  Container, CookingPot, DoorOpen, Flame, Flower2, Footprints, HeartPulse, Lightbulb, Mountain, MoveVertical, Printer,
-  RotateCcw, Route, ScrollText, ShieldCheck, Sparkles, Star, Sun, TriangleAlert, Vault, Waves, Wind,
+  AppWindow, ArrowRight, Bath, Bed, BedDouble, BrickWall, Car, ChefHat, ChevronLeft, ChevronRight, CircleCheck, Columns3,
+  Compass, Container, CookingPot, DoorOpen, Droplets, Flower2, Footprints, Grid3x3, House, LandPlot, Layers, Lightbulb,
+  Printer, RotateCcw, Scan, ScanFace, ShieldCheck, Sparkles, Star, TrendingDown, TriangleAlert, Warehouse, Waves,
 } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import useStoredState from '@/lib/useStoredState';
-import { QUESTIONS, SECTIONS, STAR_LEGEND, ZONES, scoreAnswers } from '@/lib/vastu';
+import { QUESTIONS, SECTIONS, STAR_LEGEND, ZONES, pickedOption, scoreAnswers } from '@/lib/vastu';
 import DirectionChart from './DirectionChart';
 import styles from './vastu.module.css';
 
 const ICONS = {
-  AppWindow, Baby, Bath, BedDouble, ChefHat, CloudRain, Compass, Container, CookingPot, DoorOpen, Flame, Flower2,
-  Footprints, HeartPulse, Mountain, MoveVertical, Route, ScrollText, Sparkles, Sun, TriangleAlert, Vault, Waves, Wind,
+  AppWindow, Bath, Bed, BedDouble, BrickWall, Car, ChefHat, Columns3, Compass, Container, CookingPot, DoorOpen, Droplets,
+  Flower2, Footprints, Grid3x3, House, LandPlot, Layers, Scan, ScanFace, Sparkles, TrendingDown, Warehouse, Waves,
 };
 const LETTERS = 'abcdefgh';
 const TOTAL = QUESTIONS.length;
@@ -37,11 +37,10 @@ function Mandala({ answers, showResult }) {
   const { t } = useLang();
   const zoneResult = {};
   if (showResult) {
-    QUESTIONS.filter((q) => q.zone && answers[q.id] != null).forEach((q) => {
-      zoneResult[q.zone] = q.options[answers[q.id]];
+    QUESTIONS.filter((q) => q.zone).forEach((q) => {
+      const opt = pickedOption(q, answers);
+      if (opt && opt.stars != null) zoneResult[q.zone] = opt;
     });
-    // A toilet in the Brahmasthan is the one centre defect the questionnaire captures.
-    if (answers[13] === 6) zoneResult.C = QUESTIONS[12].options[6];
   }
   return (
     <div className={styles.mandalaWrap}>
@@ -83,8 +82,8 @@ function Intro({ answered, onStart, onReset }) {
         <h2>{t({ en: 'How Vastu-friendly is your home?', hi: 'आपका घर कितना वास्तु-अनुकूल है?' })}</h2>
         <p className="muted">
           {t({
-            en: 'Walk through your home direction by direction — the main door, the four corners, the kitchen, bedrooms, water and slope. Each answer is rated on the traditional five-star scale.',
-            hi: 'दिशा-दर-दिशा अपने घर को देखें — मुख्य द्वार, चारों कोण, रसोई, शयनकक्ष, जल-स्रोत और ढलान। हर उत्तर को पारंपरिक पाँच-सितारा पैमाने पर आँका जाता है।',
+            en: 'Walk through your home direction by direction — plot and main door, Brahmasthan and slope, kitchen, bedrooms, corners, water, roof and road. Tick the option that fits each question; if none fits, choose "none of the above / not applicable". Each answer is rated on a five-star scale.',
+            hi: 'दिशा-दर-दिशा अपने घर को देखें — प्लॉट व मुख्य द्वार, ब्रह्मस्थान व ढलान, रसोई, शयनकक्ष, कोण, जल, छत और सड़क। हर प्रश्न का उपयुक्त विकल्प चुनें; यदि कोई विकल्प मेल न खाए तो "उपरोक्त में से कोई नहीं / लागू नहीं" चुनें। हर उत्तर को पाँच-सितारा पैमाने पर आँका जाता है।',
           })}
         </p>
 
@@ -197,7 +196,7 @@ function Question({ index, answers, onPick, onNav, onFinish }) {
               {QUESTIONS.filter((x) => x.section === s.key).map((x) => {
                 const i = QUESTIONS.indexOf(x);
                 const a = answers[x.id];
-                const stars = a != null ? x.options[a].stars : null;
+                const stars = pickedOption(x, answers)?.stars;
                 return (
                   <button
                     key={x.id}
@@ -234,6 +233,11 @@ function Question({ index, answers, onPick, onNav, onFinish }) {
             <div>
               <h2 className={styles.qTitle}>{t(q.q)}</h2>
               {q.hint && <p className={styles.hint}>{t(q.hint)}</p>}
+              {q.ideal && (
+                <p className={styles.hint}>
+                  {t({ en: 'Vastu diagram:', hi: 'वास्तु डायग्राम:' })} <strong>{t(q.ideal)}</strong>
+                </p>
+              )}
             </div>
           </div>
 
@@ -265,34 +269,6 @@ function Question({ index, answers, onPick, onNav, onFinish }) {
 }
 
 /* ---------- Result ---------- */
-function KundliNote({ choice }) {
-  const { t } = useLang();
-  if (choice == null || choice >= 3) return null;
-  const known = choice === 0 || choice === 2;
-  return (
-    <div className={`card ${styles.kundli}`}>
-      <ScrollText size={28} className={styles.kundliIcon} />
-      <div>
-        <h3>{t({ en: 'Match your home with your kundli', hi: 'घर का वास्तु कुंडली से मिलाएँ' })}</h3>
-        <p className="muted">
-          {known
-            ? t({
-                en: 'The favourable directions for the head of the family depend on their birth chart. Generate the kundli to see which zones matter most for you.',
-                hi: 'घर के मुखिया के लिए शुभ दिशाएँ उनकी जन्म कुंडली पर निर्भर करती हैं। अपनी कुंडली बनाकर जानें कि आपके लिए कौन-सी दिशाएँ सबसे महत्वपूर्ण हैं।',
-              })
-            : t({
-                en: 'Without the birth time, an astrologer can still estimate it (birth-time rectification) from key life events.',
-                hi: 'जन्म समय ज्ञात न होने पर भी ज्योतिषी जीवन की प्रमुख घटनाओं से जन्म समय का अनुमान (जन्म समय शोधन) लगा सकते हैं।',
-              })}
-        </p>
-      </div>
-      <Link href={known ? '/birth-chart' : '/astrologers'} className="btn btn-primary">
-        {known ? t({ en: 'Free Kundli', hi: 'मुफ़्त कुंडली' }) : t({ en: 'Ask an Astrologer', hi: 'ज्योतिषी से पूछें' })} <ArrowRight size={16} />
-      </Link>
-    </div>
-  );
-}
-
 function Result({ answers, onEdit, onReset }) {
   const { t } = useLang();
   const r = scoreAnswers(answers);
@@ -300,6 +276,25 @@ function Result({ answers, onEdit, onReset }) {
   const R = 70;
   const C = 2 * Math.PI * R;
   const maxDist = Math.max(1, ...r.distribution.map((d) => d.count));
+
+  if (r.max === 0) {
+    return (
+      <div className={`card ${styles.cta}`}>
+        <div>
+          <h3>{t({ en: 'No rated answers yet', hi: 'अभी कोई अंकित उत्तर नहीं' })}</h3>
+          <p>
+            {t({
+              en: 'Every answer so far is "none of the above / not applicable", so there is nothing to score. Answer a few more questions to see your Vastu score.',
+              hi: 'अब तक के सभी उत्तर "उपरोक्त में से कोई नहीं / लागू नहीं" हैं, इसलिए अंक नहीं बन सकते। वास्तु अंक देखने के लिए कुछ और प्रश्नों के उत्तर दें।',
+            })}
+          </p>
+        </div>
+        <button className="btn btn-dark btn-lg" onClick={onEdit}>
+          <ChevronLeft size={18} /> {t({ en: 'Edit answers', hi: 'उत्तर बदलें' })}
+        </button>
+      </div>
+    );
+  }
 
   return (
     <div className={styles.result}>
@@ -374,7 +369,7 @@ function Result({ answers, onEdit, onReset }) {
         </div>
 
         <div className={`card ${styles.panel}`}>
-          <h3>{t({ en: 'Your four corners', hi: 'आपके चारों कोण' })}</h3>
+          <h3>{t({ en: 'Your Vastu mandala', hi: 'वास्तु मंडल पर आपका घर' })}</h3>
           <Mandala answers={answers} showResult />
         </div>
       </div>
@@ -429,8 +424,6 @@ function Result({ answers, onEdit, onReset }) {
         </section>
       )}
 
-      <KundliNote choice={answers[25]} />
-
       <div className={`card ${styles.cta}`}>
         <div>
           <h3>{t({ en: 'Want a detailed Vastu consultation?', hi: 'विस्तृत वास्तु परामर्श चाहिए?' })}</h3>
@@ -458,8 +451,9 @@ function Result({ answers, onEdit, onReset }) {
 
 /* ---------- Controller ---------- */
 export default function VastuCheck() {
-  const [answers, setAnswers, loaded] = useStoredState('vedicdhaam-vastu-answers', {});
-  const [step, setStep, stepLoaded] = useStoredState('vedicdhaam-vastu-step', 'intro');
+  // v2: the questionnaire was replaced, so answers saved for the old questions are not reused.
+  const [answers, setAnswers, loaded] = useStoredState('vedicdhaam-vastu-answers-v2', {});
+  const [step, setStep, stepLoaded] = useStoredState('vedicdhaam-vastu-step-v2', 'intro');
   const topRef = useRef(null);
   const timer = useRef(null);
 

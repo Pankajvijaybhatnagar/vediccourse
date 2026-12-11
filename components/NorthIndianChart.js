@@ -15,6 +15,12 @@ const SIGN_NUM = {
   7: [200, 230], 8: [300, 320], 9: [320, 300], 10: [230, 200], 11: [320, 100], 12: [300, 80],
 };
 
+// Hover text for a graha in the chart, e.g. "बुध — वक्री, अस्त".
+function markTitle(pl, t) {
+  const marks = [pl.retro && { en: 'retrograde', hi: 'वक्री' }, pl.combust && { en: 'combust', hi: 'अस्त' }].filter(Boolean).map(t);
+  return marks.length ? `${t(pl.name)} — ${marks.join(', ')}` : t(pl.name);
+}
+
 export default function NorthIndianChart({ kundli, label }) {
   const { t } = useLang();
   const lagnaIdx = SIGNS.indexOf(kundli.lagna.sign);
@@ -43,7 +49,15 @@ export default function NorthIndianChart({ kundli, label }) {
           <text key={house} x={x} y={y - (lines.length - 1) * 9} textAnchor="middle" className={styles.planetText}>
             {lines.map((row, i) => (
               <tspan key={i} x={x} dy={i === 0 ? 0 : 18}>
-                {row.map((pl) => `${t(pl.abbr)}${pl.retro ? '*' : ''}`).join(' ')}
+                {row.map((pl, j) => (
+                  <tspan key={pl.key}>
+                    {j > 0 ? ' ' : ''}
+                    {t(pl.abbr)}
+                    {pl.retro && <tspan className={styles.retroMark}>{t({ en: 'R', hi: 'व' })}</tspan>}
+                    {pl.combust && <tspan className={styles.combustMark}>{t({ en: 'C', hi: 'अ' })}</tspan>}
+                    <title>{markTitle(pl, t)}</title>
+                  </tspan>
+                ))}
               </tspan>
             ))}
           </text>

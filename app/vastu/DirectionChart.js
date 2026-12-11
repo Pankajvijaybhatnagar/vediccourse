@@ -1,7 +1,7 @@
 'use client';
 
 import { useLang } from '@/lib/i18n';
-import { CENTRE, COMPASS, QUESTIONS, STAR_LEGEND } from '@/lib/vastu';
+import { CENTRE, COMPASS, STAR_LEGEND } from '@/lib/vastu';
 import styles from './vastu.module.css';
 
 const R_IN = 40;
@@ -45,15 +45,13 @@ function compassState(q, activeOpt, answers) {
     const [high, low] = activeOpt.dirs[0].split('>');
     set(high, styles.high, '▲');
     set(low, styles.low, '▼');
-  } else if (q.chart === 'door' && answers[1] != null) {
-    set(QUESTIONS[0].options[answers[1]].dirs[0], styles.doorCell, '⌂');
   }
   return cells;
 }
 
 function Compass({ q, activeOpt, answers }) {
   const { t } = useLang();
-  const mode = q.chart === 'c16' || q.chart === 'door' ? 16 : 8;
+  const mode = q.chart === 'c16' ? 16 : 8;
   const half = 360 / mode / 2;
   const cells = compassState(q, activeOpt, answers);
   const sectors = COMPASS.map((c, i) => ({ ...c, angle: i * 22.5, main: i % 2 === 0 })).filter((c) => mode === 16 || c.main);
@@ -129,7 +127,7 @@ function Wall({ q, activeOpt }) {
   const pada = W / 9;
   const heat = {};
   q.options.forEach((opt) => opt.dirs.forEach((d) => (heat[d] = opt.stars)));
-  const activeKey = activeOpt?.dirs[0];
+  const activeKeys = activeOpt?.dirs || [];
 
   return (
     <svg viewBox="0 0 300 220" className={styles.wall} role="img" aria-label={t({ en: 'Door position on the wall', hi: 'दीवार पर द्वार की स्थिति' })}>
@@ -140,7 +138,7 @@ function Wall({ q, activeOpt }) {
       {Array.from({ length: 9 }, (_, i) => {
         const key = `p${i + 1}`;
         const stars = heat[key];
-        const on = activeKey === key;
+        const on = activeKeys.includes(key);
         return (
           <g key={key} className={`${styles.sec} ${on ? `${styles.strong} ${styles[`s${stars}`]}` : stars ? `${styles.heat} ${styles[`s${stars}`]}` : ''}`}>
             <rect x={20 + i * pada} y="30" width={pada} height="22" />
@@ -153,9 +151,6 @@ function Wall({ q, activeOpt }) {
           </g>
         );
       })}
-      <g className={`${styles.sec} ${activeKey === 'corner' ? `${styles.strong} ${styles.s1}` : `${styles.heat} ${styles.s1}`}`}>
-        <path d="M281 30 L297 30 L281 52 Z" />
-      </g>
       <text x="40" y="74" className={styles.wallSide}>
         ← {t({ en: 'Left', hi: 'बायाँ' })}
       </text>
@@ -176,7 +171,7 @@ function Wall({ q, activeOpt }) {
 
 function Caption({ q, activeOpt, answers }) {
   const { t } = useLang();
-  if (activeOpt && activeOpt.stars != null && q.chart !== 'plain' && q.chart !== 'door') {
+  if (activeOpt && q.chart !== 'plain') {
     let where;
     if (q.zone) where = dirName(q.zone);
     else if (q.chart === 'pair') {
@@ -203,11 +198,7 @@ function Caption({ q, activeOpt, answers }) {
   let note;
   if (q.zone) note = { en: `This question is about the ${dirName(q.zone).en} corner (highlighted)`, hi: `यह प्रश्न ${dirName(q.zone).hi} कोण के बारे में है (चिह्नित)` };
   else if (q.chart === 'pair') note = { en: 'Pick an option — ▲ shows the high side, ▼ the low side', hi: 'विकल्प चुनें — ▲ ऊँचा भाग, ▼ नीचा भाग दिखाएगा' };
-  else if (q.chart === 'door') {
-    note = answers[1] != null
-      ? { en: `⌂ Your main door: ${t(QUESTIONS[0].options[answers[1]])}`, hi: `⌂ आपका मुख्य द्वार: ${t(QUESTIONS[0].options[answers[1]])}` }
-      : { en: 'Answer question 1 to see your main door here', hi: 'प्रश्न 1 का उत्तर दें, आपका मुख्य द्वार यहाँ दिखेगा' };
-  } else if (q.chart === 'plain') note = { en: 'Reference chart of the eight directions', hi: 'आठों दिशाओं का संदर्भ चार्ट' };
+  else if (q.chart === 'plain') note = q.ideal || { en: 'Reference chart of the eight directions', hi: 'आठों दिशाओं का संदर्भ चार्ट' };
   if (note) return <p className={styles.caption}>{t(note)}</p>;
 
   return (
@@ -223,7 +214,8 @@ function Caption({ q, activeOpt, answers }) {
 
 export default function DirectionChart({ q, active, answers }) {
   const { t } = useLang();
-  const activeOpt = active != null ? q.options[active] : null;
+  // "Not applicable" (no stars) highlights nothing on the chart.
+  const activeOpt = active != null && q.options[active]?.stars != null ? q.options[active] : null;
 
   return (
     <div className={styles.chartBox}>

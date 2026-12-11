@@ -208,6 +208,40 @@
   vertical-align: 1px;
 }
 
+.combust {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: #d97706;
+  color: #fff;
+  font-size: 0.65rem;
+  font-weight: 800;
+  vertical-align: 1px;
+}
+
+.grahaStatus {
+  margin-top: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(255, 194, 26, 0.08);
+  border: 1px solid rgba(201, 166, 107, 0.35);
+  font-size: 0.9rem;
+}
+
+.grahaStatus p {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.grahaStatus p + p {
+  margin-top: 6px;
+}
+
 .dasha ol {
   list-style: none;
   padding: 0;

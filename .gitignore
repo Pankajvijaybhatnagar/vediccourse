@@ -3,3 +3,6 @@ node_modules
 out
 .env*.local
 scripts/.cache
+
+# Reference PDFs kept in the project root (e.g. the Vastu questionnaire) — local only, never committed
+/*.pdf

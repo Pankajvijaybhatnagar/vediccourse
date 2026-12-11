@@ -185,6 +185,7 @@ export default function KundaliPrashnaClient() {
                         <td>
                           {t(pl.name)}
                           {pl.retro ? ` (${t({ en: 'R', hi: 'व' })})` : ''}
+                          {pl.combust ? ` (${t({ en: 'C', hi: 'अ' })})` : ''}
                         </td>
                         <td>{t(SIGN_NAME[SIGNS.indexOf(pl.sign)])}</td>
                         <td>{pl.house}</td>

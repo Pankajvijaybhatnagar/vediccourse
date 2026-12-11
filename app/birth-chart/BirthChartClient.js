@@ -74,6 +74,8 @@ export default function BirthChartClient() {
   const k = result?.kundli;
   const L = (sign) => localizeSign(sign, lang);
   const grahaName = (key) => t(GRAHAS.find((g) => g.key === key).name);
+  const retroList = k ? k.planets.filter((pl) => pl.retro) : [];
+  const combustList = k ? k.planets.filter((pl) => pl.combust) : [];
 
   return (
     <section className={styles.section}>
@@ -186,7 +188,7 @@ export default function BirthChartClient() {
               <div className={`card ${styles.chartCard} fade-up`}>
                 <h3>{t({ en: 'Lagna Chart (D1)', hi: 'लग्न कुंडली (D1)' })}</h3>
                 <NorthIndianChart kundli={k} />
-                <p className={styles.chartNote}>{t({ en: 'North Indian style · Numbers show the rashi in each house · * retrograde', hi: 'उत्तर भारतीय शैली · अंक प्रत्येक भाव की राशि दर्शाते हैं · * वक्री' })}</p>
+                <p className={styles.chartNote}>{t({ en: 'North Indian style · Numbers show the rashi in each house · R = retrograde · C = combust', hi: 'उत्तर भारतीय शैली · अंक प्रत्येक भाव की राशि दर्शाते हैं · व = वक्री · अ = अस्त' })}</p>
               </div>
 
               <div className={`card ${styles.tableCard} fade-up`} style={{ animationDelay: '120ms' }}>
@@ -213,7 +215,17 @@ export default function BirthChartClient() {
                       {k.planets.map((pl) => (
                         <tr key={pl.key}>
                           <td>
-                            {t(pl.name)} {pl.retro && <span className={styles.retro}>{t({ en: 'R', hi: 'व' })}</span>}
+                            {t(pl.name)}{' '}
+                            {pl.retro && (
+                              <span className={styles.retro} title={t({ en: 'Retrograde', hi: 'वक्री' })}>
+                                {t({ en: 'R', hi: 'व' })}
+                              </span>
+                            )}{' '}
+                            {pl.combust && (
+                              <span className={styles.combust} title={t({ en: `Combust — ${pl.sunGap.toFixed(1)}° from the Sun`, hi: `अस्त — सूर्य से ${pl.sunGap.toFixed(1)}°` })}>
+                                {t({ en: 'C', hi: 'अ' })}
+                              </span>
+                            )}
                           </td>
                           <td>{L(pl.sign).name}</td>
                           <td>{fmtDeg(pl.degree)}</td>
@@ -226,8 +238,26 @@ export default function BirthChartClient() {
                     </tbody>
                   </table>
                 </div>
+                <div className={styles.grahaStatus}>
+                  <p>
+                    <span className={styles.retro}>{t({ en: 'R', hi: 'व' })}</span>
+                    <strong>{t({ en: 'Retrograde (Vakri):', hi: 'वक्री ग्रह:' })}</strong>{' '}
+                    {retroList.length ? retroList.map((pl) => t(pl.name)).join(', ') : t({ en: 'None', hi: 'कोई नहीं' })}
+                  </p>
+                  <p>
+                    <span className={styles.combust}>{t({ en: 'C', hi: 'अ' })}</span>
+                    <strong>{t({ en: 'Combust (Asta):', hi: 'अस्त ग्रह:' })}</strong>{' '}
+                    {combustList.length
+                      ? combustList.map((pl) => `${t(pl.name)} (${t({ en: 'Sun', hi: 'सूर्य' })} ${t({ en: 'from', hi: 'से' })} ${pl.sunGap.toFixed(1)}°)`).join(', ')
+                      : t({ en: 'None', hi: 'कोई नहीं' })}
+                  </p>
+                </div>
                 <p className={styles.chartNote}>
-                  {t({ en: 'Sidereal zodiac, Lahiri ayanamsa', hi: 'निरयन राशिचक्र, लाहिड़ी अयनांश' })} {k.ayanamsa.toFixed(2)}°
+                  {t({ en: 'Sidereal zodiac, Lahiri ayanamsa', hi: 'निरयन राशिचक्र, लाहिड़ी अयनांश' })} {k.ayanamsa.toFixed(2)}° ·{' '}
+                  {t({
+                    en: 'A planet is combust when too close to the Sun (Moon 12°, Mars 17°, Mercury 14°/12° R, Jupiter 11°, Venus 10°/8° R, Saturn 15°).',
+                    hi: 'सूर्य के बहुत निकट होने पर ग्रह अस्त होता है (चंद्र 12°, मंगल 17°, बुध 14°/वक्री 12°, गुरु 11°, शुक्र 10°/वक्री 8°, शनि 15°)।',
+                  })}
                 </p>
               </div>
             </div>
