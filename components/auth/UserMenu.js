@@ -6,6 +6,7 @@ import { usePathname } from 'next/navigation';
 import { CalendarCheck2, ChevronDown, Grid3x3, LogOut, Package, ShieldCheck, UserRound } from 'lucide-react';
 import { useAuth, displayName, initials } from '@/lib/auth';
 import { useLang } from '@/lib/i18n';
+import { isAdmin } from '@/lib/adminRoles';
 import styles from '../Header.module.css';
 
 export const ACCOUNT_LINKS = [
@@ -18,7 +19,7 @@ export const ACCOUNT_LINKS = [
 const ADMIN_LINK = { href: '/admin', icon: ShieldCheck, label: { en: 'Admin panel', hi: 'एडमिन पैनल' } };
 
 /** Account links for this user (admins also get the admin panel). */
-export const accountLinks = (user) => (user?.role === 'admin' ? [...ACCOUNT_LINKS, ADMIN_LINK] : ACCOUNT_LINKS);
+export const accountLinks = (user) => (isAdmin(user) ? [...ACCOUNT_LINKS, ADMIN_LINK] : ACCOUNT_LINKS);
 
 export function Avatar({ user, size = 36 }) {
   const url = user?.avatar?.url;
