@@ -8,6 +8,9 @@ import { RIASEC, QUESTIONS, SCALE, GRAHA_CAREERS, SIGN_LORD, LORD_IN_HOUSE } fro
 import { buildKundli, GRAHAS } from '@/lib/kundli';
 import { CITIES } from '@/lib/panchang';
 import { SIGNS, localizeSign } from '@/lib/zodiac';
+import useManobalSync, { parseMaybe } from '@/lib/manobal/useManobalSync';
+import { SaveButton, SavedList, useSavedList, fmtWhen } from '@/components/saved/Saved';
+import { deleteCareerResult, listCareerResults, saveCareerResult } from '@/lib/services/manobal';
 import styles from './tools.module.css';
 
 export default function CareerCompass() {
@@ -16,6 +19,14 @@ export default function CareerCompass() {
   const [birth, setBirth] = useState({ date: '', time: '', city: 'delhi' });
   const [result, setResult] = useState(null);
   const resultRef = useRef(null);
+  const { on: synced } = useManobalSync();
+  // Career results are kept in the account only when Manobal sync is on, and only when the user saves one.
+  const savedResults = useSavedList(() => (synced ? listCareerResults() : Promise.resolve({ data: [] })), [synced]);
+  const rankedOf = (r) => {
+    const d = parseMaybe(r.data, null);
+    const v = parseMaybe(r.ranked ?? d?.ranked, []);
+    return Array.isArray(v) ? v.map((x) => (Array.isArray(x) ? x[0] : x)) : [];
+  };
 
   const answered = Object.keys(answers).length;
   const complete = answered === QUESTIONS.length;
@@ -205,8 +216,31 @@ export default function CareerCompass() {
               <RotateCcw size={16} /> {t({ en: 'Edit answers', hi: 'उत्तर बदलें' })}
             </button>
           </div>
+          {synced && (
+            <SaveButton
+              key={topCodes.join('')}
+              label={{ en: 'Save this result to my account', hi: 'यह परिणाम मेरे खाते में सहेजें' }}
+              onSave={() =>
+                saveCareerResult({
+                  answers,
+                  ranked: result.blended.map(([c]) => c),
+                  birth: birth.date ? { date: birth.date, time: birth.time, cityId: birth.city } : undefined,
+                }).then((res) => {
+                  savedResults.reload();
+                  return res;
+                })
+              }
+            />
+          )}
         </div>
       )}
+      <SavedList
+        title={{ en: 'My saved career results', hi: 'मेरे सहेजे गए करियर परिणाम' }}
+        list={savedResults}
+        getTitle={(r) => rankedOf(r).slice(0, 3).map((c) => (RIASEC[c] ? `${c} · ${t(RIASEC[c].name)}` : c)).join(', ') || 'RIASEC'}
+        getSubtitle={(r) => fmtWhen(r.createdAt, lang)}
+        onDelete={(r) => deleteCareerResult(r.id)}
+      />
     </div>
   );
 }

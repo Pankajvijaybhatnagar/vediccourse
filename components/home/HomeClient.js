@@ -9,10 +9,11 @@ import {
 import { useLang } from '@/lib/i18n';
 import useToday from '@/lib/useToday';
 import { SIGNS, localizeSign } from '@/lib/zodiac';
-import { ASTROLOGERS, LIVE_SESSIONS, SKILLS, getAstrologer, initials, expertNo } from '@/lib/astrologers';
+import { SKILLS, initials, expertNo } from '@/lib/astrologers';
+import { LOCAL_ASTROLOGERS, useAstrologers, useContent, useFollows, useLiveSessions } from '@/lib/remote';
 import {
-  HERO_SLIDES, QUICK_ACTIONS, APPOINTMENTS, CONSULT_TOPICS, BLOGS, VIDEOS, NEWS, STATS,
-  TESTIMONIALS, FAQS,
+  HERO_SLIDES as HERO_SLIDES_LOCAL, QUICK_ACTIONS, APPOINTMENTS, CONSULT_TOPICS, BLOGS as BLOGS_LOCAL, VIDEOS as VIDEOS_LOCAL,
+  NEWS as NEWS_LOCAL, STATS as STATS_LOCAL, TESTIMONIALS as TESTIMONIALS_LOCAL, FAQS as FAQS_LOCAL,
 } from '@/lib/content';
 import Icon from '@/components/Icon';
 import Reveal from '@/components/Reveal';
@@ -64,8 +65,13 @@ export function Avatar({ astro, size = 88, online }) {
       style={{ '--hue': astro.hue, width: size, height: size, fontSize: size * 0.34 }}
       aria-hidden="true"
     >
-      {initials(astro.name.en)}
-      {online && <span className={styles.onlineDot} title={name} />}
+      {astro.photoUrl ? (
+        // eslint-disable-next-line @next/next/no-img-element
+        <img src={astro.photoUrl} alt="" style={{ width: '100%', height: '100%', borderRadius: '50%', objectFit: 'cover' }} />
+      ) : (
+        initials(astro.name.en)
+      )}
+      {(online ?? astro.isOnline) && <span className={styles.onlineDot} title={name} />}
     </span>
   );
 }
@@ -75,6 +81,7 @@ export function Avatar({ astro, size = 88, online }) {
 /* ------------------------------------------------------------------------ */
 function Hero() {
   const { t } = useLang();
+  const HERO_SLIDES = useContent('hero', HERO_SLIDES_LOCAL);
   const [index, setIndex] = useState(0);
   const [paused, setPaused] = useState(false);
   const count = HERO_SLIDES.length;
@@ -179,23 +186,27 @@ export function AstrologerCard({ astro }) {
   );
 }
 
-function LiveCard({ session }) {
+function LiveCard({ session, astrologers, follows }) {
   const { t } = useLang();
-  const astro = getAstrologer(session.astro);
-  const [following, setFollowing] = useState(false);
+  const astro = session.astrologer || astrologers.find((a) => a.id === String(session.astro)) || LOCAL_ASTROLOGERS.find((a) => a.id === String(session.astro));
+  if (!astro) return null;
+  const following = follows.followed.has(astro.id);
+  const isLive = session.status !== 'upcoming';
   return (
     <article className={styles.live}>
       <div className={styles.liveBody}>
-        <span className={`badge-live ${styles.liveBadge}`}>LIVE</span>
+        <span className={`badge-live ${styles.liveBadge}`}>
+          {isLive ? 'LIVE' : session.startsAt ? new Date(session.startsAt).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' }) : t({ en: 'SOON', hi: 'जल्द' })}
+        </span>
         <Avatar astro={astro} size={56} />
-        <button className={`${styles.liveFollow} ${following ? styles.following : ''}`} onClick={() => setFollowing((f) => !f)} aria-pressed={following}>
+        <button className={`${styles.liveFollow} ${following ? styles.following : ''}`} onClick={() => follows.toggle(astro.id)} disabled={follows.busyId === astro.id} aria-pressed={following}>
           {following ? '✓' : '+'} {t({ en: 'Follow', hi: 'फ़ॉलो' })}
         </button>
         <h3>{t(astro.name)}</h3>
         <span className={styles.liveTopic}>{t(session.topic)}</span>
       </div>
-      <Link href="/astrologers" className={styles.watch}>
-        {t({ en: 'WATCH NOW', hi: 'अभी देखें' })} <ChevronRight size={15} strokeWidth={3} />
+      <Link href={session.streamUrl || `/contact?astro=${astro.id}&mode=video`} className={styles.watch} {...(session.streamUrl && { target: '_blank', rel: 'noopener noreferrer' })}>
+        {isLive ? t({ en: 'WATCH NOW', hi: 'अभी देखें' }) : t({ en: 'BOOK A SESSION', hi: 'सत्र बुक करें' })} <ChevronRight size={15} strokeWidth={3} />
       </Link>
     </article>
   );
@@ -206,6 +217,7 @@ function LiveCard({ session }) {
 /* ------------------------------------------------------------------------ */
 function StatsStrip() {
   const { t } = useLang();
+  const STATS = useContent('stat', STATS_LOCAL);
   return (
     <div className={`${styles.stats} mandala-bg`}>
       {STATS.map((s, i) => (
@@ -228,6 +240,7 @@ function StatsStrip() {
 /* ------------------------------------------------------------------------ */
 function Testimonials() {
   const { t } = useLang();
+  const TESTIMONIALS = useContent('testimonial', TESTIMONIALS_LOCAL);
   const [page, setPage] = useState(0);
   const [perView, setPerView] = useState(3);
   const pages = Math.ceil(TESTIMONIALS.length / perView);
@@ -281,6 +294,7 @@ function Testimonials() {
 /* ------------------------------------------------------------------------ */
 function Faq() {
   const { t } = useLang();
+  const FAQS = useContent('faq', FAQS_LOCAL);
   const [open, setOpen] = useState(-1);
   return (
     <div className={styles.faq}>
@@ -313,7 +327,13 @@ export default function HomeClient() {
   const today = useToday();
   const { city } = useCity();
   const todayIso = today ? `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}` : '';
-  const topAstros = ASTROLOGERS.slice(0, 3);
+  const { list: astrologers } = useAstrologers();
+  const topAstros = astrologers.slice(0, 3);
+  const { list: liveSessions } = useLiveSessions();
+  const follows = useFollows();
+  const BLOGS = useContent('blog', BLOGS_LOCAL);
+  const VIDEOS = useContent('video', VIDEOS_LOCAL);
+  const NEWS = useContent('news', NEWS_LOCAL);
 
   return (
     <div className={styles.home}>
@@ -350,8 +370,8 @@ export default function HomeClient() {
         <section className={styles.block}>
           <RowHead id="live" title={{ en: 'Free Live Experts', hi: 'मुफ़्त लाइव विशेषज्ञ' }} href="/astrologers" />
           <div className={`rail ${styles.liveGrid}`}>
-            {LIVE_SESSIONS.map((s) => (
-              <LiveCard key={s.astro} session={s} />
+            {liveSessions.map((s) => (
+              <LiveCard key={s.id} session={s} astrologers={astrologers} follows={follows} />
             ))}
           </div>
         </section>
@@ -503,8 +523,8 @@ export default function HomeClient() {
         <section className={styles.block}>
           <RowHead id="blogs" title={{ en: 'Blogs', hi: 'ब्लॉग' }} href="/#blogs" />
           <div className={`rail ${styles.three}`}>
-            {BLOGS.map((b) => (
-              <Link key={b.art} href={b.href} className={styles.blog}>
+            {BLOGS.map((b, bi) => (
+              <Link key={`${b.art}-${bi}`} href={b.href} className={styles.blog}>
                 <span className={`${styles.blogArt} ${styles[`blog_${b.art}`]}`}>
                   <span className={styles.blogKicker}>{t(b.kicker)}</span>
                   {b.art === 'weekly' && today && (
@@ -538,7 +558,7 @@ export default function HomeClient() {
           <RowHead id="videos" title={{ en: 'Featured Videos', hi: 'विशेष वीडियो' }} />
           <div className={`rail ${styles.three}`}>
             {VIDEOS.map((v, i) => (
-              <Link key={i} href="/astrologers" className={styles.video}>
+              <Link key={i} href={v.href || '/astrologers'} className={styles.video}>
                 <span className={`${styles.videoThumb} ${styles[`vid_${v.tone}`]}`}>
                   <span className={styles.videoLogo}>VedicDhaam</span>
                   <span className={styles.play}>
@@ -596,8 +616,8 @@ export default function HomeClient() {
         <section className={styles.block}>
           <RowHead id="news" title={{ en: 'Latest News', hi: 'ताज़ा ख़बरें' }} />
           <div className={`rail ${styles.three}`}>
-            {NEWS.map((n) => (
-              <article key={n.source} className={styles.news}>
+            {NEWS.map((n, ni) => (
+              <article key={`${n.source}-${ni}`} className={styles.news}>
                 <span className={`${styles.newsArt} ${styles[`news_${n.tone}`]}`} aria-hidden="true">
                   <span>✦</span>
                 </span>
@@ -607,7 +627,7 @@ export default function HomeClient() {
                     <span>{n.source}</span>
                     <span>{fmtDate(daysBefore(today, n.daysAgo), lang, { day: '2-digit', month: '2-digit', year: 'numeric' })}</span>
                   </p>
-                  <Link href="/#blogs" className={styles.readNow}>
+                  <Link href={n.href || '/#blogs'} className={styles.readNow}>
                     {t({ en: 'Read Now', hi: 'अभी पढ़ें' })} <ExternalLink size={15} />
                   </Link>
                 </div>

@@ -102,7 +102,7 @@ export default function KundaliPrashnaClient() {
 
       {chart && result && (
         <div ref={resultRef} className={s.wrap} style={{ paddingBottom: 0, scrollMarginTop: 'calc(var(--header-h) + 16px)' }}>
-          <VerdictCard verdict={result.verdict} title={{ en: `Prashna Kundali · score ${result.score}`, hi: `प्रश्न कुंडली · अंक ${result.score}` }} reasons={result.reasons}>
+          <VerdictCard verdict={result.verdict} title={{ en: `Prashna Kundali · score ${result.score}`, hi: `प्रश्न कुंडली · अंक ${result.score}` }} reasons={result.reasons} method="kundali" inputs={{ date, time, cityId }} result={{ score: result.score, timing: result.timing || null }}>
             <dl className={s.factList}>
               <div>
                 <dt>{t({ en: 'Timing', hi: 'समय संकेत' })}</dt>

@@ -8,7 +8,8 @@ import PageHeader from '@/components/PageHeader';
 import ProductCard from '@/components/shop/ProductCard';
 import GemImage from '@/components/shop/GemImage';
 import { SIGNS } from '@/lib/zodiac';
-import { LAGNA_GEMS, PLANETS, PLANET_ORDER, PRODUCTS, formatINR, getProduct, SHIPPING_FREE_ABOVE } from '@/lib/shop/products';
+import { LAGNA_GEMS, PLANETS, PLANET_ORDER, formatINR, getProduct, SHIPPING_FREE_ABOVE, visibleProducts } from '@/lib/shop/products';
+import { useCart } from '@/lib/shop/cart';
 import { IMAGE_CREDITS } from '@/lib/shop/imageCredits';
 import styles from '@/components/shop/shop.module.css';
 
@@ -17,7 +18,7 @@ const SIGN_HI = {
   libra: 'तुला', scorpio: 'वृश्चिक', sagittarius: 'धनु', capricorn: 'मकर', aquarius: 'कुंभ', pisces: 'मीन',
 };
 
-const TRUST = [
+const trustItems = () => [
   { icon: BadgeCheck, title: { en: 'Natural stones', hi: 'प्राकृतिक रत्न' }, text: { en: 'Lab certificate on request', hi: 'माँगने पर लैब प्रमाणपत्र' } },
   { icon: Flame, title: { en: 'Abhimantrit option', hi: 'अभिमंत्रित विकल्प' }, text: { en: 'Energised by our pandits', hi: 'हमारे पंडितों द्वारा प्राण-प्रतिष्ठा' } },
   { icon: Truck, title: { en: 'Free shipping', hi: 'मुफ़्त डिलीवरी' }, text: { en: `On orders above ${formatINR(SHIPPING_FREE_ABOVE)}`, hi: `${formatINR(SHIPPING_FREE_ABOVE)} से अधिक के ऑर्डर पर` } },
@@ -37,6 +38,10 @@ export default function ShopClient({ initialType = 'all', initialPlanet = 'all' 
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState('featured');
   const [lagna, setLagna] = useState('');
+  // Bumps when GET /shop/products + /shop/config have been merged into the catalogue.
+  const { catalogVersion } = useCart();
+  const PRODUCTS = useMemo(() => visibleProducts(), [catalogVersion]); // eslint-disable-line react-hooks/exhaustive-deps
+  const TRUST = trustItems();
 
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -50,12 +55,13 @@ export default function ShopClient({ initialType = 'all', initialPlanet = 'all' 
             .toLowerCase()
             .includes(q))
     );
+    if (sort === 'featured' && out.some((p) => p.sortOrder !== undefined)) out = [...out].sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999));
     if (sort === 'low') out = [...out].sort((a, b) => a.low - b.low);
     if (sort === 'high') out = [...out].sort((a, b) => b.low - a.low);
     return out;
-  }, [type, planet, query, sort]);
+  }, [PRODUCTS, type, planet, query, sort]);
 
-  const lagnaGems = lagna ? LAGNA_GEMS[lagna].map(getProduct) : [];
+  const lagnaGems = lagna ? LAGNA_GEMS[lagna].map(getProduct).filter(Boolean) : [];
 
   return (
     <>

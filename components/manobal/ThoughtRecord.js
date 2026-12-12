@@ -1,9 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import useStoredState from '@/lib/useStoredState';
+import useManobalSync, { usePullOnSync, parseMaybe } from '@/lib/manobal/useManobalSync';
+import { asList } from '@/lib/api';
+import { addThought, deleteThought, listThoughts } from '@/lib/services/manobal';
 import styles from './tools.module.css';
 
 export const TRAPS = [
@@ -27,14 +30,46 @@ export default function ThoughtRecord() {
   const [form, setForm] = useState(EMPTY);
   const [saved, setSaved] = useState(false);
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === 'range' ? Number(e.target.value) : e.target.value }));
+  const { on: synced, push } = useManobalSync();
+  const entriesRef = useRef(entries);
+  entriesRef.current = entries;
+
+  const toBody = (en) => {
+    const { id, serverId, ...rest } = en;
+    return { ...rest, date: String(en.date || '').slice(0, 10) || new Date().toISOString().slice(0, 10) };
+  };
+  const upload = (en) =>
+    push(() => addThought(toBody(en))).then((res) => {
+      const sid = res?.data?.id ?? res?.data?.thought?.id;
+      if (sid != null) setEntries((l) => l.map((x) => (x.id === en.id ? { ...x, serverId: sid } : x)));
+    });
+
+  // Sync on: the account's records replace synced copies; records only on this device are uploaded.
+  usePullOnSync(listThoughts, (data) => {
+    const server = asList(data).map((r) => {
+      const d = parseMaybe(r.data, null);
+      const row = d && typeof d === 'object' ? { ...d, ...r, ...d } : r;
+      return { ...EMPTY, ...row, id: `s${r.id}`, serverId: r.id, date: row.date || r.createdAt || new Date().toISOString() };
+    });
+    const localOnly = entriesRef.current.filter((x) => x.serverId == null);
+    setEntries([...localOnly, ...server].sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, 50));
+    localOnly.forEach((x) => upload(x));
+  });
 
   const save = (e) => {
     e.preventDefault();
     if (!form.thought.trim()) return;
-    setEntries((list) => [{ ...form, id: Date.now(), date: new Date().toISOString() }, ...list].slice(0, 50));
+    const entry = { ...form, id: Date.now(), date: new Date().toISOString() };
+    setEntries((list) => [entry, ...list].slice(0, 50));
+    upload(entry);
     setForm(EMPTY);
     setSaved(true);
     setTimeout(() => setSaved(false), 2500);
+  };
+
+  const remove = (en) => {
+    setEntries((l) => l.filter((x) => x.id !== en.id));
+    if (en.serverId != null) push(() => deleteThought(en.serverId));
   };
 
   const field = (k, label, placeholder, rows = 2) => (
@@ -87,13 +122,21 @@ export default function ThoughtRecord() {
           <button className="btn btn-primary" disabled={!form.thought.trim()}>
             {t({ en: 'Save to my journal', hi: 'डायरी में सहेजें' })}
           </button>
-          {saved && <span className={styles.savedMsg}>✓ {t({ en: 'Saved on this device', hi: 'इस उपकरण पर सहेजा गया' })}</span>}
+          {saved && (
+            <span className={styles.savedMsg}>
+              ✓ {synced ? t({ en: 'Saved to your account (encrypted)', hi: 'आपके खाते में सहेजा गया (एन्क्रिप्टेड)' }) : t({ en: 'Saved on this device', hi: 'इस उपकरण पर सहेजा गया' })}
+            </span>
+          )}
         </div>
       </form>
 
       {entries.length > 0 && (
         <div className={styles.history}>
-          <h4>{t({ en: 'My recent entries (private, on this device)', hi: 'मेरी हाल की प्रविष्टियाँ (निजी, केवल इस उपकरण पर)' })}</h4>
+          <h4>
+            {synced
+              ? t({ en: 'My recent entries (private, synced to my account)', hi: 'मेरी हाल की प्रविष्टियाँ (निजी, मेरे खाते में सिंक)' })
+              : t({ en: 'My recent entries (private, on this device)', hi: 'मेरी हाल की प्रविष्टियाँ (निजी, केवल इस उपकरण पर)' })}
+          </h4>
           {entries.slice(0, 5).map((en) => (
             <div key={en.id} className={styles.entry}>
               <div>
@@ -106,7 +149,7 @@ export default function ThoughtRecord() {
                   {en.emotion} {en.before}% → {en.after}%
                 </small>
               </div>
-              <button className={styles.iconBtn} aria-label={t({ en: 'Delete entry', hi: 'प्रविष्टि हटाएँ' })} onClick={() => setEntries((l) => l.filter((x) => x.id !== en.id))}>
+              <button className={styles.iconBtn} aria-label={t({ en: 'Delete entry', hi: 'प्रविष्टि हटाएँ' })} onClick={() => remove(en)}>
                 <Trash2 size={16} />
               </button>
             </div>

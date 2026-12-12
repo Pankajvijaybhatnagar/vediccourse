@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { MailCheck } from 'lucide-react';
-import { api } from '@/lib/api';
+import { forgotPassword } from '@/lib/services/auth';
+import { NewPasswordForm, ResetDone } from '../reset-password/ResetPasswordForm';
 import { useLang } from '@/lib/i18n';
 import { authErrorMessage } from '@/components/auth/errors';
 import styles from '../login/login.module.css';
@@ -14,6 +15,7 @@ export default function ForgotPasswordForm() {
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
   const [sent, setSent] = useState(false);
+  const [done, setDone] = useState(false);
 
   const submit = async (e) => {
     e.preventDefault();
@@ -24,7 +26,7 @@ export default function ForgotPasswordForm() {
     setError(null);
     setBusy(true);
     try {
-      await api('/auth/forgot-password', { method: 'POST', body: { email: email.trim() }, auth: false });
+      await forgotPassword(email.trim());
       setSent(true);
     } catch (err) {
       setError(authErrorMessage(err));
@@ -38,22 +40,29 @@ export default function ForgotPasswordForm() {
       <div className="container">
         <div className={styles.single}>
           <h1>{t({ en: 'Forgot your password?', hi: 'पासवर्ड भूल गए?' })}</h1>
-          {sent ? (
-            <div className={styles.notice} role="status">
-              <MailCheck size={48} aria-hidden="true" />
-              <p>
-                {t({
-                  en: 'If an account exists for this email, we have sent a reset link. It is valid for 30 minutes. Check your spam folder too.',
-                  hi: 'यदि इस ईमेल से खाता है, तो हमने रीसेट लिंक भेज दिया है। यह 30 मिनट तक मान्य है। स्पैम फ़ोल्डर भी देखें।',
-                })}
+          {done ? (
+            <ResetDone />
+          ) : sent ? (
+            <>
+              <div className={styles.notice} role="status">
+                <MailCheck size={40} aria-hidden="true" />
+                <p>
+                  {t({
+                    en: `If an account exists for ${email.trim()}, we have emailed a reset code. Enter it below with your new password. Check your spam folder too.`,
+                    hi: `यदि ${email.trim()} से खाता है, तो हमने रीसेट कोड ईमेल किया है। नीचे कोड और नया पासवर्ड दर्ज करें। स्पैम फ़ोल्डर भी देखें।`,
+                  })}
+                </p>
+              </div>
+              <NewPasswordForm email={email.trim()} lockEmail onDone={() => setDone(true)} />
+              <p className={styles.back}>
+                <button type="button" className="btn btn-ghost" onClick={() => setSent(false)}>
+                  {t({ en: '← Use a different email', hi: '← दूसरा ईमेल उपयोग करें' })}
+                </button>
               </p>
-              <Link href="/login?mode=email" className="btn btn-primary">
-                {t({ en: 'Back to sign in', hi: 'साइन इन पर वापस' })}
-              </Link>
-            </div>
+            </>
           ) : (
             <>
-              <p className="muted">{t({ en: "Enter your account email and we'll send you a link to set a new password.", hi: 'अपना खाता ईमेल दर्ज करें, हम नया पासवर्ड सेट करने का लिंक भेजेंगे।' })}</p>
+              <p className="muted">{t({ en: "Enter your account email and we'll send you a code to set a new password.", hi: 'अपना खाता ईमेल दर्ज करें, हम नया पासवर्ड सेट करने का कोड भेजेंगे।' })}</p>
               <form onSubmit={submit} noValidate>
                 <label htmlFor="fp-email">{t({ en: 'Email', hi: 'ईमेल' })}</label>
                 <input
@@ -72,7 +81,7 @@ export default function ForgotPasswordForm() {
                   </p>
                 )}
                 <button className="btn btn-primary btn-block btn-lg" disabled={busy}>
-                  {busy ? t({ en: 'Sending…', hi: 'भेजा जा रहा है…' }) : t({ en: 'Send reset link', hi: 'रीसेट लिंक भेजें' })}
+                  {busy ? t({ en: 'Sending…', hi: 'भेजा जा रहा है…' }) : t({ en: 'Send reset code', hi: 'रीसेट कोड भेजें' })}
                 </button>
               </form>
               <p className={styles.back}>

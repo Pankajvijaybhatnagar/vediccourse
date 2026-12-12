@@ -92,7 +92,7 @@ export default function AnkPrashnaClient() {
 
       {res && (
         <div ref={resultRef} className={s.wrap} style={{ paddingBottom: 0, scrollMarginTop: 'calc(var(--header-h) + 16px)' }}>
-          <VerdictCard verdict={res.verdict} title={{ en: `Ank ${res.n} · score ${res.score}`, hi: `अंक ${res.n} · अंक-बल ${res.score}` }} reasons={res.reasons} onReset={() => setRes(null)}>
+          <VerdictCard verdict={res.verdict} title={{ en: `Ank ${res.n} · score ${res.score}`, hi: `अंक ${res.n} · अंक-बल ${res.score}` }} reasons={res.reasons} onReset={() => setRes(null)} method="ank" inputs={{ number: res.n, cityId }} result={{ score: res.score }}>
             <dl className={s.factList}>
               <div>
                 <dt>{t({ en: 'Prashna Lagna', hi: 'प्रश्न लग्न' })}</dt>

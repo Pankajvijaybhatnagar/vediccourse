@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Award, Briefcase, Languages, MapPin, Pencil, Star, ThumbsUp, Users } from 'lucide-react';
@@ -10,17 +11,25 @@ import { ME, panditName, usePandit } from '@/lib/pandit/store';
 import { ConnectButton } from './PanditCard';
 import { Avatar, Empty, Stat, StatusChip, Verified, useDate, styles as s } from './ui';
 
-// Stable pseudo-count so sample profiles show some endorsements.
-const baseCount = (id, skill) => (id === ME ? 0 : [...`${id}${skill}`].reduce((a, c) => a + c.charCodeAt(0), 0) % 23) + (id === ME ? 0 : 3);
-
 export default function PanditProfile() {
   const { id } = useParams();
   const { t, lang } = useLang();
   const fmt = useDate();
-  const { panditById, endorsements, endorse, jobs, me, loaded, connections, myYajmans } = usePandit();
-  const p = panditById(id);
+  const { panditById, profiles, endorse, jobs, me, loaded, busy, connections, myYajmans, loadPandit, isMe } = usePandit();
+  const key = isMe(id) ? ME : String(id);
+  const p = panditById(key);
+  const extras = profiles[key] || {};
+  const [fetched, setFetched] = useState(false);
 
-  if (!loaded) return null;
+  // Public profile: endorsements, connection count and status come from the server.
+  useEffect(() => {
+    if (!loaded) return;
+    setFetched(false);
+    loadPandit(key).finally(() => setFetched(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, key]);
+
+  if (!loaded || (!p && !fetched)) return null;
   if (!p)
     return (
       <div className={`container ${s.shell}`} style={{ paddingTop: 28 }}>
@@ -32,12 +41,13 @@ export default function PanditProfile() {
       </div>
     );
 
-  const mine = id === ME;
-  const openJobs = jobs.filter((j) => j.postedBy === id && j.status === 'open');
-  const together = mine ? [] : jobs.filter((j) => j.team.some((m) => m.panditId === id) && j.team.some((m) => m.panditId === ME));
-  const connCount = connections.filter((c) => c.status === 'accepted' && (c.from === id || c.to === id)).length + (mine ? 0 : 40 + (p.reviews % 60));
-  const endorsedByMe = (skill) => endorsements.some((e) => e.from === ME && e.to === id && e.skill === skill);
-  const endorseCount = (skill) => baseCount(id, skill) + endorsements.filter((e) => e.to === id && e.skill === skill).length;
+  const mine = key === ME;
+  const openJobs = jobs.filter((j) => j.postedBy === key && j.status === 'open');
+  const together = mine ? [] : jobs.filter((j) => j.team.some((m) => m.panditId === key) && j.team.some((m) => m.panditId === ME));
+  const connCount = extras.connectionCount ?? connections.filter((c) => c.status === 'accepted' && (c.from === key || c.to === key)).length;
+  const endorsement = (skill) => extras.endorsements?.[skill] || {};
+  const endorsedByMe = (skill) => Boolean(endorsement(skill).byMe);
+  const endorseCount = (skill) => Number(endorsement(skill).count) || 0;
 
   return (
     <div className={`container ${s.shell}`}>
@@ -74,7 +84,7 @@ export default function PanditProfile() {
                   <Pencil size={16} /> {t({ en: 'Edit profile', hi: 'प्रोफ़ाइल बदलें' })}
                 </Link>
               ) : (
-                <ConnectButton panditId={id} />
+                <ConnectButton panditId={key} />
               )}
             </div>
           </div>
@@ -82,10 +92,10 @@ export default function PanditProfile() {
       </section>
 
       <div className={s.stats} style={{ marginTop: 20 }}>
-        <Stat icon={Briefcase} value={(p.worksDone ?? jobs.filter((j) => j.status === 'paid' && j.team.some((m) => m.panditId === id)).length).toLocaleString('en-IN')} label={t({ en: 'Anushthans done', hi: 'संपन्न अनुष्ठान' })} />
+        <Stat icon={Briefcase} value={(p.worksDone ?? jobs.filter((j) => j.status === 'paid' && j.team.some((m) => m.panditId === key)).length).toLocaleString('en-IN')} label={t({ en: 'Anushthans done', hi: 'संपन्न अनुष्ठान' })} />
         <Stat icon={Users} value={(mine ? myYajmans.length : p.yajmanCount ?? 0).toLocaleString('en-IN')} label={t({ en: 'Yajman families', hi: 'यजमान परिवार' })} />
         <Stat icon={Star} value={p.rating ? `${p.rating} ★` : '—'} label={t({ en: `${p.reviews ?? 0} reviews`, hi: `${p.reviews ?? 0} समीक्षाएँ` })} />
-        <Stat icon={Languages} value={p.languages.length} label={(p.languages || []).map((l) => t(LANGUAGES[l])).join(', ')} />
+        <Stat icon={Languages} value={(p.languages || []).length} label={(p.languages || []).map((l) => t(LANGUAGES[l])).join(', ')} />
       </div>
 
       <div className={s.cols} style={{ marginTop: 24 }}>
@@ -105,7 +115,7 @@ export default function PanditProfile() {
               <ThumbsUp size={18} /> {t({ en: 'Specialities & endorsements', hi: 'विशेषज्ञता एवं समर्थन' })}
             </h2>
             <ul className={s.list}>
-              {p.specialities.map((k) => (
+              {(p.specialities || []).map((k) => (
                 <li key={k} className={s.item}>
                   <div className={s.itemBody}>
                     <strong>{t(SPECIALITIES[k])}</strong>
@@ -114,7 +124,7 @@ export default function PanditProfile() {
                     </small>
                   </div>
                   {!mine && me && (
-                    <button type="button" className={`btn btn-sm ${endorsedByMe(k) ? 'btn-primary' : 'btn-ghost'}`} onClick={() => endorse(id, k)} aria-pressed={endorsedByMe(k)}>
+                    <button type="button" className={`btn btn-sm ${endorsedByMe(k) ? 'btn-primary' : 'btn-ghost'}`} disabled={busy} onClick={() => endorse(key, k)} aria-pressed={endorsedByMe(k)}>
                       <ThumbsUp size={14} /> {endorsedByMe(k) ? t({ en: 'Endorsed', hi: 'समर्थित' }) : t({ en: 'Endorse', hi: 'समर्थन करें' })}
                     </button>
                   )}

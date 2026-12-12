@@ -1,13 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, X, RotateCcw, Trophy } from 'lucide-react';
 import { hindiNum } from '@/lib/jyotish/num';
+import { asList } from '@/lib/api';
+import { useAuth } from '@/lib/auth';
+import { listQuizAttempts, saveQuizAttempt } from '@/lib/services/userData';
 import styles from './lesson.module.css';
 
 const LETTERS = ['क', 'ख', 'ग', 'घ'];
 
-export default function Quiz({ questions }) {
+export default function Quiz({ questions, lessonSlug }) {
+  const { user } = useAuth();
+  const [attempts, setAttempts] = useState([]);
+  const savedRound = useRef(-1);
   const [answers, setAnswers] = useState(() => questions.map(() => null));
   const [round, setRound] = useState(0);
 
@@ -24,6 +30,25 @@ export default function Quiz({ questions }) {
     setAnswers(questions.map(() => null));
     setRound((r) => r + 1);
   };
+
+  // Signed-in learners: load earlier attempts, and save each finished round once.
+  useEffect(() => {
+    if (!user || !lessonSlug) return setAttempts([]);
+    listQuizAttempts(lessonSlug)
+      .then((res) => setAttempts(asList(res.data)))
+      .catch(() => {});
+  }, [user, lessonSlug]);
+
+  useEffect(() => {
+    if (!finished || !user || !lessonSlug || savedRound.current === round) return;
+    savedRound.current = round;
+    const attempt = { lessonSlug, answers, score, total: questions.length };
+    saveQuizAttempt(attempt)
+      .then(() => setAttempts((prev) => [{ ...attempt, createdAt: new Date().toISOString() }, ...prev]))
+      .catch(() => {});
+  }, [finished, user, lessonSlug, round, answers, score, questions.length]);
+
+  const best = attempts.reduce((b, a) => Math.max(b, Number(a.score) || 0), 0);
 
   const verdict =
     score === questions.length
@@ -92,6 +117,11 @@ export default function Quiz({ questions }) {
         ) : (
           <span className={styles.scoreHint}>
             {hindiNum(answered)} / {hindiNum(questions.length)} प्रश्न हल किए — किसी विकल्प पर क्लिक करें
+          </span>
+        )}
+        {attempts.length > 0 && (
+          <span className={styles.scoreHint}>
+            पिछले प्रयास: {hindiNum(attempts.length)} · सर्वश्रेष्ठ {hindiNum(best)} / {hindiNum(questions.length)}
           </span>
         )}
       </div>

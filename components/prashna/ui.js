@@ -5,6 +5,8 @@ import { MessageCircleQuestion, RotateCcw } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import { CATEGORIES, METHODS, VERDICTS, getCategory } from '@/lib/prashna/categories';
 import useQuestion from '@/lib/prashna/useQuestion';
+import { SaveButton, SavedList, useSavedList, fmtWhen } from '@/components/saved/Saved';
+import { deletePrashna, listPrashnaHistory, savePrashna } from '@/lib/services/userData';
 import styles from './prashna.module.css';
 
 /** Switch between Prashna methods. */
@@ -74,8 +76,11 @@ export function QuestionBox({ compact = false, showCategory = true }) {
   );
 }
 
-/** The final answer card used by every method. */
-export function VerdictCard({ verdict, title, children, reasons, onReset }) {
+/**
+ * The final answer card used by every method.
+ * Pass `method` (+ optional `inputs`, `result`) to offer "Save to my history" (account).
+ */
+export function VerdictCard({ verdict, title, children, reasons, onReset, method, inputs, result }) {
   const { t } = useLang();
   const q = useQuestion();
   const v = VERDICTS[verdict] || VERDICTS.mixed;
@@ -105,12 +110,47 @@ export function VerdictCard({ verdict, title, children, reasons, onReset }) {
           ))}
         </ul>
       )}
+      {method && (
+        <SaveButton
+          key={`${method}|${verdict}|${q.text}|${JSON.stringify(inputs || {})}`}
+          label={{ en: 'Save to my history', hi: 'मेरे इतिहास में सहेजें' }}
+          onSave={() =>
+            savePrashna({
+              method,
+              question: q.text || '',
+              category: q.category || 'general',
+              inputs: inputs || {},
+              verdict: VERDICTS[verdict] ? verdict : 'mixed',
+              result: { title: title || null, reasons: reasons || [], ...(result || {}) },
+            })
+          }
+        />
+      )}
       {onReset && (
         <button type="button" className="btn btn-ghost btn-sm" onClick={onReset}>
           <RotateCcw size={15} /> {t({ en: 'Ask again', hi: 'फिर से पूछें' })}
         </button>
       )}
     </section>
+  );
+}
+
+/** Signed-in user's saved prashna answers (GET /account/prashna-history). */
+export function PrashnaHistory() {
+  const { t, lang } = useLang();
+  const list = useSavedList(() => listPrashnaHistory());
+  const methodTitle = (slug) => {
+    const m = METHODS.find((x) => x.slug === slug);
+    return m ? `${m.icon} ${t(m.title)}` : slug;
+  };
+  return (
+    <SavedList
+      title={{ en: 'My prashna history', hi: 'मेरे प्रश्नों का इतिहास' }}
+      list={list}
+      getTitle={(p) => p.question || t(getCategory(p.category).label)}
+      getSubtitle={(p) => [methodTitle(p.method), t((VERDICTS[p.verdict] || VERDICTS.mixed).label), fmtWhen(p.createdAt, lang)].filter(Boolean).join(' · ')}
+      onDelete={(p) => deletePrashna(p.id)}
+    />
   );
 }
 

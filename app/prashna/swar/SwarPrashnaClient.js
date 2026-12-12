@@ -66,7 +66,7 @@ export default function SwarPrashnaClient() {
         </div>
       </section>
 
-      {res && <VerdictCard verdict={res.verdict} title={{ en: `Swar Prashna · ${SWARS[swar].name.en}`, hi: `स्वर प्रश्न · ${SWARS[swar].name.hi}` }} reasons={res.reasons} onReset={() => setRes(null)} />}
+      {res && <VerdictCard verdict={res.verdict} title={{ en: `Swar Prashna · ${SWARS[swar].name.en}`, hi: `स्वर प्रश्न · ${SWARS[swar].name.hi}` }} reasons={res.reasons} onReset={() => setRes(null)} method="swar" inputs={{ swar, side }} />}
 
       <section className={s.panel}>
         <StepHead>{t({ en: 'About Swar Shastra', hi: 'स्वर शास्त्र के बारे में' })}</StepHead>

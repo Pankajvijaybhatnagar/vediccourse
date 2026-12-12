@@ -3,7 +3,7 @@
 import Link from 'next/link';
 import { useLang } from '@/lib/i18n';
 import { METHODS } from '@/lib/prashna/categories';
-import { MethodTabs, QuestionBox, Disclaimer, StepHead, prashnaStyles as s } from '@/components/prashna/ui';
+import { MethodTabs, QuestionBox, Disclaimer, PrashnaHistory, StepHead, prashnaStyles as s } from '@/components/prashna/ui';
 
 const p = (en, hi) => ({ en, hi });
 
@@ -166,6 +166,7 @@ export default function PrashnaHub() {
           ))}
         </div>
       </section>
+      <PrashnaHistory />
       <Disclaimer />
     </div>
   );

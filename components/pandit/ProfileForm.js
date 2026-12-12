@@ -7,19 +7,24 @@ import { useLang } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
 import { LANGUAGES, SPECIALITIES, VEDAS } from '@/lib/pandit/catalog';
 import { usePandit } from '@/lib/pandit/store';
-import { PageHead, ToggleChips, styles as s } from './ui';
+import { PageHead, SignInPrompt, ToggleChips, styles as s } from './ui';
 
 export default function ProfileForm() {
   const { t } = useLang();
-  const { user } = useAuth();
+  const { user, ready } = useAuth();
   const router = useRouter();
-  const { me, saveProfile, resetAll, loaded } = usePandit();
+  const { me, saveProfile, resetAll, loaded, busy } = usePandit();
   const first = !me;
 
   const [f, setF] = useState(null);
-  const [samples, setSamples] = useState(true);
   const [errors, setErrors] = useState({});
 
+  if (ready && !user)
+    return (
+      <div className={`container ${s.shell}`} style={{ maxWidth: 900 }}>
+        <SignInPrompt text={{ en: 'Sign in to create your pandit profile.', hi: 'अपनी पंडित प्रोफ़ाइल बनाने के लिए साइन इन करें।' }} />
+      </div>
+    );
   if (!loaded) return null;
   const form = f ?? {
     name: me?.name ?? user?.name ?? '',
@@ -39,7 +44,7 @@ export default function ProfileForm() {
   };
   const set = (k) => (e) => setF({ ...form, [k]: e?.target ? (e.target.type === 'checkbox' ? e.target.checked : e.target.value) : e });
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     const err = {};
     if (!form.name.trim()) err.name = t({ en: 'Please enter your name', hi: 'कृपया अपना नाम लिखें' });
@@ -48,8 +53,8 @@ export default function ProfileForm() {
     if (!form.specialities.length) err.specialities = t({ en: 'Choose at least one', hi: 'कम से कम एक चुनें' });
     setErrors(err);
     if (Object.keys(err).length) return;
-    saveProfile({ ...form, experience: Number(form.experience) || 0 }, { withSamples: samples });
-    router.push('/pandit-sangh/dashboard');
+    const ok = await saveProfile({ ...form, phone: form.phone.replace(/\D/g, '').slice(-10), experience: Number(form.experience) || 0 });
+    if (ok) router.push('/pandit-sangh/dashboard');
   };
 
   return (
@@ -141,25 +146,12 @@ export default function ProfileForm() {
           </label>
         </div>
 
-        {first && (
-          <div className={s.formSection}>
-            <label className={s.check}>
-              <input type="checkbox" checked={samples} onChange={(e) => setSamples(e.target.checked)} />
-              <span>
-                <strong>{t({ en: 'Add sample yajmans, connections and a paid job', hi: 'नमूना यजमान, कनेक्शन और एक भुगतान वाला काम जोड़ें' })}</strong>
-                <br />
-                <span className={`muted ${s.small}`}>{t({ en: 'Helpful to explore. You can delete them anytime.', hi: 'समझने में सहायक। इन्हें कभी भी हटा सकते हैं।' })}</span>
-              </span>
-            </label>
-          </div>
-        )}
-
         <div className={s.notice}>
           <Info size={16} />
           <span>
             {t({
-              en: 'For now your Pandit Sangh data is saved in this browser only. Use “Export” on the Yajmans page to keep a backup.',
-              hi: 'अभी आपका पंडित संघ डेटा केवल इसी ब्राउज़र में सहेजा जाता है। बैकअप के लिए यजमान पृष्ठ पर “निर्यात” का उपयोग करें।',
+              en: 'Your Pandit Sangh data is saved to your VedicDhaam account, so it is available on every device. Phone and UPI are never shown to other pandits.',
+              hi: 'आपका पंडित संघ डेटा आपके वैदिकधाम खाते में सहेजा जाता है, इसलिए हर डिवाइस पर उपलब्ध है। फ़ोन और UPI अन्य पंडितों को कभी नहीं दिखते।',
             })}
           </span>
         </div>
@@ -169,17 +161,17 @@ export default function ProfileForm() {
             <button
               type="button"
               className="btn btn-ghost"
+              disabled={busy}
               onClick={() => {
-                if (window.confirm(t({ en: 'Delete your profile and all Pandit Sangh data in this browser?', hi: 'इस ब्राउज़र से आपकी प्रोफ़ाइल और पंडित संघ का सारा डेटा हटाएँ?' }))) {
-                  resetAll();
-                  router.push('/pandit-sangh');
+                if (window.confirm(t({ en: 'Delete your profile and all your Pandit Sangh data? This cannot be undone.', hi: 'आपकी प्रोफ़ाइल और पंडित संघ का सारा डेटा हटाएँ? यह वापस नहीं होगा।' }))) {
+                  resetAll().then((ok) => ok && router.push('/pandit-sangh'));
                 }
               }}
             >
               <RotateCcw size={16} /> {t({ en: 'Delete all data', hi: 'सारा डेटा हटाएँ' })}
             </button>
           )}
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary" disabled={busy}>
             {first ? t({ en: 'Create profile', hi: 'प्रोफ़ाइल बनाएँ' }) : t({ en: 'Save changes', hi: 'बदलाव सहेजें' })}
           </button>
         </div>

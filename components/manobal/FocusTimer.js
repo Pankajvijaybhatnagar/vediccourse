@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from 'react';
 import { Play, Pause, RotateCcw, SkipForward } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import useStoredState, { todayKey } from '@/lib/useStoredState';
+import useManobalSync, { usePullOnSync, byDate, daysAgo } from '@/lib/manobal/useManobalSync';
+import { addFocusSession, getFocus } from '@/lib/services/manobal';
 import styles from './tools.module.css';
 
 const PRESETS = [
@@ -37,6 +39,20 @@ export default function FocusTimer() {
   const [running, setRunning] = useState(false);
   const [sessions, setSessions] = useStoredState('vedicdhaam-manobal-focus', {});
   const endAt = useRef(null);
+  const { push } = useManobalSync();
+
+  // Sync on: take the higher count per day from the account and this device.
+  usePullOnSync(
+    () => getFocus({ from: daysAgo(90), to: daysAgo(0) }),
+    (data) => {
+      const server = byDate(data, (r) => (typeof r === 'number' ? r : Number(r.count ?? r.sessions ?? 0) || 0));
+      setSessions((s) => {
+        const out = { ...s };
+        for (const [k, v] of Object.entries(server)) out[k] = Math.max(Number(v) || 0, out[k] || 0);
+        return out;
+      });
+    }
+  );
 
   const total = (mode === 'focus' ? preset.focus : preset.rest) * 60;
   const todayCount = sessions[todayKey()] || 0;
@@ -51,7 +67,10 @@ export default function FocusTimer() {
         clearInterval(id);
         chime();
         setRunning(false);
-        if (mode === 'focus') setSessions((s) => ({ ...s, [todayKey()]: (s[todayKey()] || 0) + 1 }));
+        if (mode === 'focus') {
+          setSessions((s) => ({ ...s, [todayKey()]: (s[todayKey()] || 0) + 1 }));
+          push(() => addFocusSession(todayKey()));
+        }
         const nextMode = mode === 'focus' ? 'rest' : 'focus';
         setMode(nextMode);
         setLeft((nextMode === 'focus' ? preset.focus : preset.rest) * 60);

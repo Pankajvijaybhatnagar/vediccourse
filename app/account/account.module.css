@@ -1,0 +1,315 @@
+.wrap {
+  padding-bottom: 4rem;
+}
+
+.signedOut {
+  max-width: 520px;
+  text-align: center;
+  padding: 3rem 0;
+}
+
+.head {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1.5rem;
+}
+
+.head h1 {
+  margin: 0;
+  font-size: 1.6rem;
+}
+
+.head > div {
+  flex: 1;
+}
+
+.head p {
+  margin: 0.15rem 0 0;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: 220px 1fr;
+  gap: 1.5rem;
+  align-items: start;
+}
+
+.tabs {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  position: sticky;
+  top: 90px;
+}
+
+.tabs button,
+.adminLink {
+  text-align: left;
+  padding: 0.6rem 0.85rem;
+  border-radius: 10px;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tabs button:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+.tabOn {
+  background: var(--saffron, #e8772e) !important;
+  color: #fff !important;
+  font-weight: 600;
+}
+
+.adminLink {
+  margin-top: 0.75rem;
+  font-weight: 600;
+}
+
+.panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+  min-width: 0;
+}
+
+.box {
+  background: var(--surface, #fff);
+  border: 1px solid var(--border, rgba(0, 0, 0, 0.1));
+  border-radius: 16px;
+  padding: 1.25rem 1.4rem;
+}
+
+.boxHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.9rem;
+}
+
+.boxHead h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.9rem 1rem;
+}
+
+.grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  font-size: 0.9rem;
+}
+
+.full {
+  grid-column: 1 / -1;
+}
+
+.check {
+  flex-direction: row !important;
+  align-items: flex-start;
+  gap: 0.6rem !important;
+}
+
+.check input {
+  margin-top: 0.25rem;
+}
+
+.stack {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.inline {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.inline :global(.input) {
+  flex: 1;
+  min-width: 160px;
+}
+
+.avatarRow {
+  display: flex;
+  gap: 1.25rem;
+  align-items: flex-start;
+}
+
+.avatarRow > .stack {
+  flex: 1;
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.rows > li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 1rem;
+  padding: 0.8rem 0;
+  border-bottom: 1px solid var(--border, rgba(0, 0, 0, 0.08));
+}
+
+.rows > li:last-child {
+  border-bottom: 0;
+}
+
+.rows > li.col {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.6rem;
+}
+
+.rowTop {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  align-items: flex-start;
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.link {
+  background: none;
+  border: 0;
+  padding: 0;
+  color: var(--saffron-deep, #b4531a);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
+.dangerText {
+  color: #b42318;
+}
+
+.danger {
+  background: #b42318;
+  color: #fff;
+  border-color: #b42318;
+}
+
+.danger:disabled {
+  opacity: 0.5;
+}
+
+.badge {
+  display: inline-block;
+  font-size: 0.72rem;
+  text-transform: capitalize;
+  padding: 0.12rem 0.5rem;
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.07);
+  vertical-align: middle;
+}
+
+.b_confirmed,
+.b_paid,
+.b_delivered,
+.b_completed,
+.b_good,
+.b_yes,
+.b_primary,
+.b_current,
+.b_recommended {
+  background: #dcfae6;
+  color: #067647;
+}
+
+.b_cancelled,
+.b_failed,
+.b_no,
+.b_poor,
+.b_refunded {
+  background: #fee4e2;
+  color: #b42318;
+}
+
+.b_shipped,
+.b_energising,
+.b_likely {
+  background: #e0eaff;
+  color: #3538cd;
+}
+
+.detail {
+  background: rgba(0, 0, 0, 0.03);
+  border-radius: 10px;
+  padding: 0.75rem;
+}
+
+.pre {
+  margin: 0;
+  max-height: 360px;
+  overflow: auto;
+  font-size: 0.8rem;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.pager {
+  display: flex;
+  justify-content: center;
+  gap: 0.75rem;
+  align-items: center;
+  margin-top: 0.75rem;
+}
+
+.ok {
+  color: #067647;
+  margin: 0.4rem 0 0;
+}
+
+.cap {
+  text-transform: capitalize;
+}
+
+@media (max-width: 820px) {
+  .layout {
+    grid-template-columns: 1fr;
+  }
+
+  .tabs {
+    position: static;
+    flex-direction: row;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+  }
+
+  .tabs button,
+  .adminLink {
+    white-space: nowrap;
+  }
+
+  .grid {
+    grid-template-columns: 1fr;
+  }
+
+  .rows > li {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}

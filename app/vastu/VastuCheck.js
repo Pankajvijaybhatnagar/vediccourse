@@ -11,6 +11,8 @@ import { useLang } from '@/lib/i18n';
 import useStoredState from '@/lib/useStoredState';
 import { QUESTIONS, SECTIONS, STAR_LEGEND, ZONES, pickedOption, scoreAnswers } from '@/lib/vastu';
 import DirectionChart from './DirectionChart';
+import { SaveButton, SavedList, useSavedList, fmtWhen } from '@/components/saved/Saved';
+import { createVastu, deleteVastu, listVastu, updateVastu } from '@/lib/services/userData';
 import styles from './vastu.module.css';
 
 const ICONS = {
@@ -269,7 +271,7 @@ function Question({ index, answers, onPick, onNav, onFinish }) {
 }
 
 /* ---------- Result ---------- */
-function Result({ answers, onEdit, onReset }) {
+function Result({ answers, onEdit, onReset, onSaved }) {
   const { t } = useLang();
   const r = scoreAnswers(answers);
   const answered = Object.keys(answers).length;
@@ -335,6 +337,15 @@ function Result({ answers, onEdit, onReset }) {
               <RotateCcw size={16} /> {t({ en: 'New check', hi: 'नई जाँच' })}
             </button>
           </div>
+          <SaveButton
+            key={JSON.stringify(answers)}
+            withLabel
+            defaultLabel={t({ en: 'Home', hi: 'घर' })}
+            labelPlaceholder={{ en: 'Label, e.g. Home, Office', hi: 'नाम, जैसे: घर, दफ़्तर' }}
+            label={{ en: 'Save this assessment', hi: 'यह जाँच सहेजें' }}
+            onSave={(label) => createVastu({ label, answers, pct: r.pct, gradeTone: r.grade.tone })}
+            onSaved={onSaved}
+          />
         </div>
       </div>
 
@@ -480,6 +491,15 @@ export default function VastuCheck() {
     go(0);
   };
 
+  /* ---------- saved assessments (account) ---------- */
+  const { lang } = useLang();
+  const saved = useSavedList(listVastu);
+  const openSaved = (sv) => {
+    if (!sv?.answers || typeof sv.answers !== 'object') return;
+    setAnswers(Object.fromEntries(Object.entries(sv.answers).map(([k, v]) => [k, Number(v)])));
+    go('result');
+  };
+
   const answered = Object.keys(answers).length;
   const firstUnanswered = QUESTIONS.findIndex((q) => answers[q.id] == null);
 
@@ -489,7 +509,7 @@ export default function VastuCheck() {
         {!loaded || !stepLoaded ? (
           <div className={styles.loading} />
         ) : step === 'result' && answered > 0 ? (
-          <Result answers={answers} onEdit={() => go(0)} onReset={reset} />
+          <Result answers={answers} onEdit={() => go(0)} onReset={reset} onSaved={saved.reload} />
         ) : typeof step === 'number' ? (
           <Question index={step} answers={answers} onPick={pick} onNav={nav} onFinish={() => go('result')} />
         ) : (
@@ -497,6 +517,17 @@ export default function VastuCheck() {
             answered={answered}
             onStart={() => go(answered === TOTAL ? 'result' : Math.max(0, firstUnanswered))}
             onReset={reset}
+          />
+        )}
+        {loaded && stepLoaded && typeof step !== 'number' && (
+          <SavedList
+            title={{ en: 'My saved Vastu checks', hi: 'मेरी सहेजी गई वास्तु जाँचें' }}
+            list={saved}
+            getTitle={(sv) => sv.label || 'Vastu'}
+            getSubtitle={(sv) => [sv.pct != null && `${sv.pct}/100`, fmtWhen(sv.updatedAt || sv.createdAt, lang)].filter(Boolean).join(' · ')}
+            onOpen={openSaved}
+            onRename={(sv, label) => updateVastu(sv.id, { label })}
+            onDelete={(sv) => deleteVastu(sv.id)}
           />
         )}
       </div>

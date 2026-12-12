@@ -1,17 +1,20 @@
 'use client';
 
-import { useCallback, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { localizeSign } from '@/lib/zodiac';
 import { buildKundli, GRAHAS } from '@/lib/kundli';
 import { CITIES } from '@/lib/panchang';
 import { lifePath, mulank, MEANINGS } from '@/lib/numerology';
 import { useLang } from '@/lib/i18n';
+import { useAuth } from '@/lib/auth';
 import BirthPlacePicker from '@/components/BirthPlacePicker';
 import Phaladesh from './Phaladesh';
 import JanmaVivran from './JanmaVivran';
 import NorthIndianChart from '@/components/NorthIndianChart';
 import ManglikMeter from '@/components/ManglikMeter';
+import { SaveButton, SavedList, useSavedList, fmtWhen, pickText } from '@/components/saved/Saved';
+import { createKundli, deleteKundli, getKundli, listKundlis, updateKundli } from '@/lib/services/userData';
 import styles from './birthchart.module.css';
 
 // Places outside India (Indian places come from the State → District → Village picker).
@@ -63,12 +66,55 @@ export default function BirthChartClient() {
 
     setLoading(true);
     setResult(null);
-    setTimeout(() => {
-      const kundli = buildKundli({ date: form.date, time: form.time, lat: place.lat, lon: place.lon, tz: place.tz });
-      setResult({ kundli, name: form.name.trim(), place: place.name, date: form.date, time: form.time });
-      setLoading(false);
-      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    }, 700);
+    setTimeout(() => show({ name: form.name.trim(), date: form.date, time: form.time, country: form.country, place }), 700);
+  };
+
+  /** Builds the chart from birth details (form submit, or a kundli saved in the account). */
+  const show = useCallback(({ name, date, time, country, place }) => {
+    const kundli = buildKundli({ date, time, lat: Number(place.lat), lon: Number(place.lon), tz: Number(place.tz) });
+    setResult({ kundli, name, place: place.name, placeData: place, country, date, time });
+    setLoading(false);
+    requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, []);
+
+  /* ---------- saved kundlis (account) ---------- */
+  const { user } = useAuth();
+  const saved = useSavedList(listKundlis);
+  const openSaved = useCallback(
+    (sk) => {
+      if (!sk?.place || !sk.date) return;
+      const time = String(sk.time || '06:00').slice(0, 5);
+      setForm((f) => ({ ...f, name: sk.name || '', date: sk.date, time, country: sk.country || 'india' }));
+      show({ name: sk.name || sk.label || '', date: sk.date, time, country: sk.country || 'india', place: sk.place });
+    },
+    [show]
+  );
+
+  // /birth-chart?kundli=<id> opens a saved kundli.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get('kundli');
+    if (!id || !user) return;
+    getKundli(id)
+      .then((res) => openSaved(Array.isArray(res.data) ? res.data[0] : res.data?.kundli || res.data))
+      .catch(() => {});
+  }, [user, openSaved]);
+
+  const saveKundli = (label) => {
+    const p = result.placeData || {};
+    const kd = result.kundli;
+    return createKundli({
+      label: label || result.name,
+      name: result.name,
+      date: result.date,
+      time: result.time,
+      country: result.country,
+      place: { name: p.name, lat: p.lat, lon: p.lon, tz: p.tz, stateId: p.stateId || '', districtId: p.districtId || '', village: p.village || '' },
+      summary: { lagna: kd.lagna.sign.slug, rashi: kd.rashi.slug, nakshatra: kd.nakshatra.name?.en || '', manglik: Boolean(kd.manglik) },
+      isPrimary: !saved.items.length,
+    }).then((res) => {
+      saved.reload();
+      return res;
+    });
   };
 
   const k = result?.kundli;
@@ -154,6 +200,16 @@ export default function BirthChartClient() {
           </button>
         </form>
 
+        <SavedList
+          title={{ en: 'My saved kundlis', hi: 'मेरी सहेजी गई कुंडलियाँ' }}
+          list={saved}
+          getTitle={(sk) => `${sk.label || sk.name}${sk.isPrimary ? ' ★' : ''}`}
+          getSubtitle={(sk) => [sk.name !== sk.label && sk.name, sk.date && fmtWhen(sk.date, lang), String(sk.time || '').slice(0, 5), pickText(sk.place?.name, lang)].filter(Boolean).join(' · ')}
+          onOpen={openSaved}
+          onRename={(sk, label) => updateKundli(sk.id, { label })}
+          onDelete={(sk) => deleteKundli(sk.id)}
+        />
+
         {k && (
           <div ref={resultRef} className={styles.result}>
             <div className={`${styles.summary} fade-up`}>
@@ -181,6 +237,15 @@ export default function BirthChartClient() {
                 ))}
               </div>
             </div>
+
+            <SaveButton
+              key={`${result.name}|${result.date}|${result.time}`}
+              withLabel
+              defaultLabel={result.name}
+              labelPlaceholder={{ en: 'Label, e.g. Self, Wife', hi: 'नाम, जैसे: स्वयं, पत्नी' }}
+              label={{ en: 'Save this kundli', hi: 'यह कुंडली सहेजें' }}
+              onSave={saveKundli}
+            />
 
             <JanmaVivran kundli={k} name={result.name} />
 

@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { ArrowLeft, BadgeCheck, X } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
+import { useAuth } from '@/lib/auth';
 import { usePandit } from '@/lib/pandit/store';
 import s from './sangh.module.css';
 
@@ -152,10 +153,27 @@ export function Shell({ children, narrow }) {
   );
 }
 
-/** Shows children only once the pandit has a profile; otherwise points to onboarding. */
-export function RequireProfile({ children }) {
-  const { me, loaded } = usePandit();
+/** Asks a signed-out visitor to sign in (Pandit Sangh data lives in their account). */
+export function SignInPrompt({ text }) {
+  const { openSignIn } = useAuth();
   const { t } = useLang();
+  return (
+    <div style={{ marginTop: 28 }}>
+      <Empty icon="🔐" text={t(text || { en: 'Sign in to use your Pandit Sangh workspace.', hi: 'अपने पंडित संघ कार्यक्षेत्र के लिए साइन इन करें।' })}>
+        <button type="button" className="btn btn-primary" onClick={() => openSignIn()}>
+          {t({ en: 'Sign in', hi: 'साइन इन करें' })}
+        </button>
+      </Empty>
+    </div>
+  );
+}
+
+/** Shows children only once the pandit has a profile; otherwise points to sign-in / onboarding. */
+export function RequireProfile({ children }) {
+  const { me, loaded, signedIn } = usePandit();
+  const { ready } = useAuth();
+  const { t } = useLang();
+  if (ready && !signedIn) return <SignInPrompt />;
   if (!loaded) return <div className={s.empty} style={{ marginTop: 28 }}>{t({ en: 'Loading…', hi: 'लोड हो रहा है…' })}</div>;
   if (!me)
     return (

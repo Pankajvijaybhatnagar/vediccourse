@@ -9,7 +9,7 @@ import { useLang } from '@/lib/i18n';
 import { useAuth, displayName } from '@/lib/auth';
 import NotificationBell from './auth/NotificationBell';
 import CartButton from './shop/CartButton';
-import UserMenu, { ACCOUNT_LINKS, Avatar } from './auth/UserMenu';
+import UserMenu, { accountLinks, Avatar } from './auth/UserMenu';
 import Logo from './Logo';
 import styles from './Header.module.css';
 
@@ -174,7 +174,7 @@ export default function Header() {
                 <small>{user.email || (user.phone ? `+91 ${user.phone}` : '')}</small>
               </div>
             </div>
-            {ACCOUNT_LINKS.map(({ href, icon: Icon, label }) => (
+            {accountLinks(user).map(({ href, icon: Icon, label }) => (
               <Link key={href} href={href} className={styles.userLink} tabIndex={menuOpen ? 0 : -1} onClick={() => setMenuOpen(false)}>
                 <Icon size={16} aria-hidden="true" /> {t(label)}
               </Link>

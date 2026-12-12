@@ -161,7 +161,7 @@ export default async function LessonPage({ params }) {
               <span className={styles.h2Num}>?</span>
               प्रश्नोत्तरी — अपना ज्ञान परखें
             </h2>
-            <Quiz questions={lesson.quiz} />
+            <Quiz questions={lesson.quiz} lessonSlug={lesson.slug} />
           </section>
 
           <CompleteButton slug={lesson.slug} nextSlug={next?.slug} />

@@ -10,7 +10,7 @@ import { Modal, styles as s } from './ui';
 
 export default function ImportDialog({ onClose, onDone }) {
   const { t } = useLang();
-  const { importYajmans } = usePandit();
+  const { importYajmans, busy } = usePandit();
   const input = useRef(null);
   const [drag, setDrag] = useState(false);
   const [result, setResult] = useState(null);
@@ -32,9 +32,10 @@ export default function ImportDialog({ onClose, onDone }) {
     reader.readAsText(file, 'utf-8');
   };
 
-  const confirm = () => {
-    importYajmans(result.yajmans);
-    onDone?.(result.yajmans.length);
+  const confirm = async () => {
+    const res = await importYajmans(result.yajmans);
+    if (!res) return;
+    onDone?.(res.imported, res.skippedDuplicates);
     onClose();
   };
 
@@ -114,7 +115,7 @@ export default function ImportDialog({ onClose, onDone }) {
             <button type="button" className="btn btn-ghost" onClick={() => setResult(null)}>
               {t({ en: 'Choose another file', hi: 'दूसरी फ़ाइल चुनें' })}
             </button>
-            <button type="button" className="btn btn-primary" onClick={confirm}>
+            <button type="button" className="btn btn-primary" onClick={confirm} disabled={busy}>
               {t({ en: 'Import all', hi: 'सभी आयात करें' })}
             </button>
           </div>

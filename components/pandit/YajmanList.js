@@ -5,7 +5,6 @@ import Link from 'next/link';
 import { Download, Phone, Plus, Search, Upload } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import { GOTRAS } from '@/lib/pandit/catalog';
-import { downloadText, yajmansToCsv } from '@/lib/pandit/csv';
 import { buildRemedies } from '@/lib/pandit/remedies';
 import { usePandit } from '@/lib/pandit/store';
 import ImportDialog from './ImportDialog';
@@ -26,7 +25,7 @@ const gotraName = (y, t) => (y.gotra === 'other' ? y.gotraOther : y.gotra ? t(GO
 function Inner() {
   const { t } = useLang();
   const fmt = useDate();
-  const { myYajmans } = usePandit();
+  const { myYajmans, exportCsv } = usePandit();
   const [q, setQ] = useState('');
   const [gotra, setGotra] = useState('');
   const [city, setCity] = useState('');
@@ -79,7 +78,7 @@ function Inner() {
         <button className="btn btn-ghost btn-sm" onClick={() => setImporting(true)}>
           <Upload size={15} /> {t({ en: 'Import Excel/CSV', hi: 'एक्सेल/CSV आयात' })}
         </button>
-        <button className="btn btn-ghost btn-sm" onClick={() => downloadText(`yajman-bahi-${new Date().toISOString().slice(0, 10)}.csv`, yajmansToCsv(myYajmans))} disabled={!myYajmans.length}>
+        <button className="btn btn-ghost btn-sm" onClick={() => exportCsv()} disabled={!myYajmans.length}>
           <Download size={15} /> {t({ en: 'Export', hi: 'निर्यात' })}
         </button>
         <Link href="/pandit-sangh/yajman/new" className="btn btn-primary btn-sm">
@@ -171,7 +170,7 @@ function Inner() {
         </>
       )}
 
-      {importing && <ImportDialog onClose={() => setImporting(false)} onDone={(n) => showToast(t({ en: `${n} yajmans imported`, hi: `${n} यजमान आयात हुए` }))} />}
+      {importing && <ImportDialog onClose={() => setImporting(false)} onDone={(n, skipped) => showToast(t({ en: `${n} yajmans imported${skipped ? ` · ${skipped} duplicates skipped` : ''}`, hi: `${n} यजमान आयात हुए${skipped ? ` · ${skipped} दोहराव छोड़े गए` : ''}` }))} />}
       {toast}
     </>
   );

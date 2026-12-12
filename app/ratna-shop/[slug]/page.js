@@ -18,6 +18,8 @@ export async function generateMetadata({ params }) {
 
 export default async function ProductPage({ params }) {
   const { slug } = await params;
-  if (!getProduct(slug)) notFound();
+  // Products added from the admin panel are not in the local catalogue: ProductDetail loads them
+  // from GET /shop/products?slug=… and shows "not found" itself when the server does not know them.
+  if (!/^[a-z0-9-]{2,80}$/.test(slug)) notFound();
   return <ProductDetail slug={slug} />;
 }

@@ -1,18 +1,21 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AlertTriangle, Check, ChevronRight, Minus, Plus, ShoppingBag, Zap } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import { useCart } from '@/lib/shop/cart';
+import { asList } from '@/lib/api';
+import { getProductBySlug } from '@/lib/services/shop';
 import {
   ADDONS,
   CARAT_OPTIONS,
   FORMS,
   GRADES,
   PLANETS,
-  PRODUCTS,
+  applyServerProducts,
+  visibleProducts,
   RATTI_OPTIONS,
   defaultWeight,
   describe,
@@ -27,8 +30,48 @@ import styles from '@/components/shop/shop.module.css';
 
 const STRONG = ['neelam-blue-sapphire', 'heera-diamond', 'gomed-hessonite', 'lahsuniya-cats-eye'];
 
+/** Loads GET /shop/products?slug=… (server price, stock, related) and merges it over the local catalogue. */
 export default function ProductDetail({ slug }) {
+  const { t } = useLang();
+  const { catalogVersion } = useCart();
+  const [state, setState] = useState({ loading: !getProduct(slug), related: null, missing: false, version: 0 });
+
+  useEffect(() => {
+    let alive = true;
+    getProductBySlug(slug)
+      .then((res) => {
+        const d = res.data || {};
+        const row = d.product || (d.slug ? d : asList(d)[0]);
+        if (row) applyServerProducts([row]);
+        const rel = asList(d.related || row?.related || []);
+        if (rel.length) applyServerProducts(rel);
+        if (alive) setState((s) => ({ loading: false, missing: !getProduct(slug), related: rel.length ? rel.map((r) => r.slug).filter(Boolean) : null, version: s.version + 1 }));
+      })
+      .catch(() => alive && setState((s) => ({ ...s, loading: false, missing: !getProduct(slug) })));
+    return () => {
+      alive = false;
+    };
+  }, [slug]);
+
   const product = getProduct(slug);
+  if (!product || product.hidden) {
+    return (
+      <div className={`container page-top ${styles.page}`}>
+        <div className={styles.emptyBox}>
+          <p>{state.loading ? t({ en: 'Loading…', hi: 'लोड हो रहा है…' }) : t({ en: 'This gemstone is not available.', hi: 'यह रत्न उपलब्ध नहीं है।' })}</p>
+          {!state.loading && (
+            <Link href="/ratna-shop" className="btn btn-primary">
+              {t({ en: 'Browse gemstones', hi: 'रत्न देखें' })}
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
+  return <ProductView key={`${slug}-${catalogVersion}-${state.version}`} product={product} relatedSlugs={state.related} />;
+}
+
+function ProductView({ product, relatedSlugs }) {
   const { t, lang } = useLang();
   const router = useRouter();
   const { add } = useCart();
@@ -59,10 +102,10 @@ export default function ProductDetail({ slug }) {
     router.push('/ratna-shop/checkout');
   };
 
-  const related =
-    product.type === 'ratna'
+  const PRODUCTS = visibleProducts();
+  const related = (relatedSlugs ? relatedSlugs.map(getProduct) : product.type === 'ratna'
       ? PRODUCTS.filter((p) => p.type === 'upratna' && p.planets.includes(product.planets[0]))
-      : [getProduct(product.substitute), ...PRODUCTS.filter((p) => p.slug !== product.slug && p.type === 'upratna' && p.planets.some((k) => product.planets.includes(k)))];
+      : [getProduct(product.substitute), ...PRODUCTS.filter((p) => p.slug !== product.slug && p.type === 'upratna' && p.planets.some((k) => product.planets.includes(k)))]).filter((p) => p && !p.hidden);
 
   const name = lang === 'hi' ? product.name.hi : product.name.en;
   const alt = lang === 'hi' ? product.name.en : product.name.hi;
@@ -124,7 +167,7 @@ export default function ProductDetail({ slug }) {
           <fieldset className={styles.opt}>
             <legend>{t({ en: 'Quality grade', hi: 'गुणवत्ता' })}</legend>
             <div className={styles.gradeGrid}>
-              {GRADES.map((g) => (
+              {GRADES.filter((g) => !g.hidden).map((g) => (
                 <label key={g.id} className={styles.gradeCard} data-on={grade === g.id}>
                   <input type="radio" name="grade" value={g.id} checked={grade === g.id} onChange={() => setGrade(g.id)} />
                   <strong>{t(g.label)}</strong>
@@ -161,7 +204,7 @@ export default function ProductDetail({ slug }) {
           <fieldset className={styles.opt}>
             <legend>{t({ en: 'Make it', hi: 'बनवाएँ' })}</legend>
             <div className={styles.chips}>
-              {FORMS.map((f) => (
+              {FORMS.filter((f) => !f.hidden).map((f) => (
                 <button key={f.id} type="button" className={styles.chip} aria-pressed={form === f.id} onClick={() => setForm(f.id)}>
                   {t(f.label)}
                   {f.price > 0 && <em> +{formatINR(f.price)}</em>}
@@ -175,7 +218,7 @@ export default function ProductDetail({ slug }) {
 
           <fieldset className={styles.opt}>
             <legend>{t({ en: 'Add-ons', hi: 'अतिरिक्त सेवाएँ' })}</legend>
-            {ADDONS.map((a) => {
+            {ADDONS.filter((a) => !a.hidden).map((a) => {
               const free = a.freeAbove && price.stone >= a.freeAbove;
               return (
                 <label key={a.id} className={styles.addon}>
@@ -200,14 +243,19 @@ export default function ProductDetail({ slug }) {
                 <Plus size={16} />
               </button>
             </div>
-            <button type="button" className="btn btn-ghost" onClick={addToCart}>
+            <button type="button" className="btn btn-ghost" onClick={addToCart} disabled={product.inStock === false}>
               {added ? <Check size={17} /> : <ShoppingBag size={17} />}
               {added ? t({ en: 'Added', hi: 'जोड़ा गया' }) : t({ en: 'Add to cart', hi: 'टोकरी में डालें' })}
             </button>
-            <button type="button" className="btn btn-primary" onClick={buyNow}>
+            <button type="button" className="btn btn-primary" onClick={buyNow} disabled={product.inStock === false}>
               <Zap size={17} /> {t({ en: 'Buy now', hi: 'अभी खरीदें' })}
             </button>
           </div>
+          {product.inStock === false && (
+            <p className="error-text" role="status">
+              {t({ en: 'Out of stock right now. Ask us on the contact page and we will source it for you.', hi: 'अभी स्टॉक में नहीं है। संपर्क पृष्ठ पर पूछें, हम मँगवा देंगे।' })}
+            </p>
+          )}
           {added && (
             <p className={styles.addedNote} role="status">
               {t({ en: 'Added to your cart.', hi: 'टोकरी में जोड़ दिया गया।' })} <Link href="/ratna-shop/cart">{t({ en: 'View cart →', hi: 'टोकरी देखें →' })}</Link>

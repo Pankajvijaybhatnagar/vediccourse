@@ -111,6 +111,11 @@ export default function Landing() {
             <p className={`${s.small} muted`} style={{ margin: '0 0 10px', fontWeight: 700 }}>
               {t({ en: 'Pandits on the network', hi: 'नेटवर्क पर पंडित' })}
             </p>
+            {!pandits.length && (
+              <p className="muted" style={{ margin: 0, fontSize: '0.9rem' }}>
+                {t({ en: 'Sign in and create your profile to see pandits near you.', hi: 'अपने आस-पास के पंडित देखने के लिए साइन इन कर प्रोफ़ाइल बनाएँ।' })}
+              </p>
+            )}
             <ul className={s.list}>
               {pandits.slice(0, 4).map((p) => (
                 <li key={p.id}>
@@ -118,7 +123,7 @@ export default function Landing() {
                     <Avatar name={p.name} hue={p.hue} size={40} />
                     <span className={s.itemBody}>
                       <strong style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
-                        {lang === 'hi' ? p.nameHi : p.name} {p.verified && <Verified size={15} />}
+                        {lang === 'hi' && p.nameHi ? p.nameHi : p.name} {p.verified && <Verified size={15} />}
                       </strong>
                       <small>
                         {p.city} · {p.headline}

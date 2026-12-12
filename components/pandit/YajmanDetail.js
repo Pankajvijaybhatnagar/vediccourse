@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { Check, Copy, Flame, GitBranch, History, MapPin, Pencil, Phone, Plus, ScrollText, Send, Trash2 } from 'lucide-react';
@@ -34,15 +34,24 @@ function Inner() {
   const { t } = useLang();
   const fmt = useDate();
   const router = useRouter();
-  const { myYajmans, me, deleteYajman, logRemedySent, markTraditionDone, addHistory } = usePandit();
-  const y = myYajmans.find((x) => x.id === id);
+  const { myYajmans, me, busy, loadYajman, deleteYajman, logRemedySent, markTraditionDone, addHistory } = usePandit();
+  const y = myYajmans.find((x) => x.id === String(id));
   const [toast, showToast] = useToast();
   const [logging, setLogging] = useState(false);
+  const [fetched, setFetched] = useState(false);
+
+  // The list holds the register; fetch this yajman for its full history and remedies sent.
+  useEffect(() => {
+    setFetched(false);
+    loadYajman(String(id)).finally(() => setFetched(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
 
   const remedies = useMemo(() => (y ? buildRemedies(y) : []), [y]);
   const [picked, setPicked] = useState(null);
   const chosen = picked ?? remedies.filter((r) => r.priority <= 2).map((r) => r.id);
 
+  if (!y && !fetched) return <div className={s.empty}>{t({ en: 'Loading…', hi: 'लोड हो रहा है…' })}</div>;
   if (!y)
     return (
       <Empty icon="🔍" text={t({ en: 'Yajman not found.', hi: 'यजमान नहीं मिला।' })}>
@@ -60,16 +69,16 @@ function Inner() {
 
   const toggle = (rid) => setPicked(chosen.includes(rid) ? chosen.filter((x) => x !== rid) : [...chosen, rid]);
 
-  const send = () => {
+  const send = async () => {
     window.open(whatsappLink(y.phone, message), '_blank', 'noopener');
-    logRemedySent(y.id, message, 'whatsapp');
+    if (!(await logRemedySent(y.id, message, 'whatsapp'))) return;
     showToast(t({ en: 'Opened WhatsApp · saved to history', hi: 'व्हाट्सऐप खुला · इतिहास में सहेजा' }));
   };
 
   const copy = async () => {
     try {
       await navigator.clipboard.writeText(message);
-      logRemedySent(y.id, message, 'copy');
+      await logRemedySent(y.id, message, 'copy');
       showToast(t({ en: 'Copied', hi: 'कॉपी हुआ' }));
     } catch {
       showToast(t({ en: 'Could not copy', hi: 'कॉपी नहीं हो सका' }));
@@ -276,8 +285,7 @@ function Inner() {
             style={{ justifySelf: 'start' }}
             onClick={() => {
               if (window.confirm(t({ en: `Delete ${y.name} from your register?`, hi: `${y.name} को बही से हटाएँ?` }))) {
-                deleteYajman(y.id);
-                router.push('/pandit-sangh/yajman');
+                deleteYajman(y.id).then((ok) => ok && router.push('/pandit-sangh/yajman'));
               }
             }}
           >
@@ -341,13 +349,13 @@ function Inner() {
         </aside>
       </div>
 
-      {logging && <LogRitual onClose={() => setLogging(false)} onSave={(entry) => (addHistory(y.id, entry), setLogging(false), showToast(t({ en: 'Ritual logged', hi: 'अनुष्ठान दर्ज हुआ' })))} />}
+      {logging && <LogRitual onClose={() => setLogging(false)} busy={busy} onSave={async (entry) => { if (!(await addHistory(y.id, entry))) return; setLogging(false); showToast(t({ en: 'Ritual logged', hi: 'अनुष्ठान दर्ज हुआ' })); }} />}
       {toast}
     </>
   );
 }
 
-function LogRitual({ onClose, onSave }) {
+function LogRitual({ onClose, onSave, busy }) {
   const { t } = useLang();
   const [f, setF] = useState({ date: new Date().toISOString().slice(0, 10), ritual: 'satyanarayan', amount: '', note: '' });
   const set = (k) => (e) => setF({ ...f, [k]: e.target.value });
@@ -388,7 +396,7 @@ function LogRitual({ onClose, onSave }) {
           <button type="button" className="btn btn-ghost" onClick={onClose}>
             {t({ en: 'Cancel', hi: 'रद्द करें' })}
           </button>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary" disabled={busy}>
             {t({ en: 'Save', hi: 'सहेजें' })}
           </button>
         </div>

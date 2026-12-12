@@ -3,7 +3,8 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Eye, EyeOff } from 'lucide-react';
-import { api } from '@/lib/api';
+import { extractTokens } from '@/lib/api';
+import { login, register as registerAccount, sendEmailOtp, verifyEmailOtp } from '@/lib/services/auth';
 import { useLang } from '@/lib/i18n';
 import PasswordStrength, { isStrongPassword } from './PasswordStrength';
 import { authErrorMessage } from './errors';
@@ -44,7 +45,85 @@ export function PasswordInput({ id, value, onChange, autoComplete, invalid, desc
 /**
  * Email sign-in and registration. `mode` is 'signin' | 'register'.
  * Calls onAuthenticated(data) with the /auth/login or /auth/register response data.
+ * If the backend wants the email verified first (no tokens after register, or an *_NOT_VERIFIED error on login),
+ * a 6-digit code is sent with POST /auth/send-otp and checked with POST /auth/verify-otp, then the user is signed in.
  */
+const needsVerification = (err) => /NOT_VERIFIED|UNVERIFIED|VERIFY/i.test(err?.code || '') || /verif/i.test(err?.message || '');
+
+function VerifyEmailStep({ email, onVerified, onBack }) {
+  const { t } = useLang();
+  const [otp, setOtp] = useState('');
+  const [error, setError] = useState(null);
+  const [info, setInfo] = useState(null);
+  const [busy, setBusy] = useState(false);
+
+  const resend = async () => {
+    setError(null);
+    try {
+      await sendEmailOtp(email);
+      setInfo({ en: 'A new code has been sent.', hi: 'नया कोड भेज दिया गया है।' });
+    } catch (err) {
+      setError(authErrorMessage(err));
+    }
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    if (!/^\d{4,8}$/.test(otp)) {
+      setError({ en: 'Enter the code from your email.', hi: 'ईमेल में आया कोड दर्ज करें।' });
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      const { data } = await verifyEmailOtp(email, otp);
+      await onVerified(data);
+    } catch (err) {
+      setError(authErrorMessage(err));
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form className={styles.form} onSubmit={submit} noValidate>
+      <p className={styles.sent}>
+        <span>
+          {t({ en: 'We sent a verification code to', hi: 'हमने सत्यापन कोड भेजा है' })} <b>{email}</b>
+        </span>
+        <button type="button" className={styles.linkBtn} onClick={onBack}>
+          {t({ en: 'Change', hi: 'बदलें' })}
+        </button>
+      </p>
+      <label htmlFor="auth-email-otp" className={styles.label}>
+        {t({ en: 'Verification code', hi: 'सत्यापन कोड' })}
+      </label>
+      <input
+        id="auth-email-otp"
+        autoFocus
+        inputMode="numeric"
+        autoComplete="one-time-code"
+        maxLength={8}
+        className={`input ${styles.otp} ${error ? 'invalid' : ''}`}
+        value={otp}
+        onChange={(e) => setOtp(e.target.value.replace(/\D/g, '').slice(0, 8))}
+      />
+      {info && <p className="muted">{t(info)}</p>}
+      {error && (
+        <p className="error-text" role="alert">
+          {t(error)}
+        </p>
+      )}
+      <button className="btn btn-primary btn-block btn-lg" disabled={busy}>
+        {busy ? t({ en: 'Verifying…', hi: 'सत्यापित हो रहा है…' }) : t({ en: 'Verify email', hi: 'ईमेल सत्यापित करें' })}
+      </button>
+      <p className={styles.resend}>
+        <button type="button" className={styles.linkBtn} onClick={resend}>
+          {t({ en: "Didn't get it? Resend code", hi: 'कोड नहीं मिला? पुनः भेजें' })}
+        </button>
+      </p>
+    </form>
+  );
+}
 export default function EmailAuthForm({ mode, onModeChange, allowRegister, onAuthenticated, onNavigate }) {
   const { t } = useLang();
   const [name, setName] = useState('');
@@ -53,7 +132,22 @@ export default function EmailAuthForm({ mode, onModeChange, allowRegister, onAut
   const [errors, setErrors] = useState({});
   const [formError, setFormError] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [verifying, setVerifying] = useState(false);
   const register = mode === 'register';
+
+  // After the email is verified: use the tokens if verify-otp returned them, otherwise sign in with the password.
+  const afterVerified = async (data) => {
+    if (extractTokens(data || {}).accessToken) return onAuthenticated({ ...data, isNewUser: register });
+    const res = await login({ email: email.trim(), password });
+    return onAuthenticated({ ...res.data, isNewUser: register });
+  };
+
+  const startVerification = async () => {
+    try {
+      await sendEmailOtp(email.trim());
+    } catch {}
+    setVerifying(true);
+  };
 
   const submit = async (e) => {
     e.preventDefault();
@@ -71,16 +165,20 @@ export default function EmailAuthForm({ mode, onModeChange, allowRegister, onAut
 
     setBusy(true);
     try {
-      const path = register ? '/auth/register' : '/auth/login';
-      const body = register ? { name: name.trim(), email: email.trim(), password } : { email: email.trim(), password };
-      const { data } = await api(path, { method: 'POST', body, auth: false });
-      onAuthenticated({ ...data, isNewUser: register });
+      const { data } = register
+        ? await registerAccount({ name: name.trim(), email: email.trim(), password })
+        : await login({ email: email.trim(), password });
+      if (extractTokens(data || {}).accessToken) await onAuthenticated({ ...data, isNewUser: register });
+      else await startVerification(); // account created but the email must be verified first
     } catch (err) {
-      setFormError(authErrorMessage(err));
+      if (!register && needsVerification(err)) await startVerification();
+      else setFormError(authErrorMessage(err));
     } finally {
       setBusy(false);
     }
   };
+
+  if (verifying) return <VerifyEmailStep email={email.trim()} onVerified={afterVerified} onBack={() => setVerifying(false)} />;
 
   return (
     <form className={styles.form} onSubmit={submit} noValidate>

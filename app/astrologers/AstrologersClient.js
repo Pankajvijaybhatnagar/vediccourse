@@ -1,8 +1,9 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Search } from 'lucide-react';
-import { ASTROLOGERS, SKILLS, PANEL_INTRO } from '@/lib/astrologers';
+import { SKILLS, PANEL_INTRO } from '@/lib/astrologers';
+import { useAstrologers } from '@/lib/remote';
 import { useLang } from '@/lib/i18n';
 import { AstrologerCard } from '@/components/home/HomeClient';
 import Icon from '@/components/Icon';
@@ -13,14 +14,13 @@ export default function AstrologersClient() {
   const [query, setQuery] = useState('');
   const [skill, setSkill] = useState('all');
 
-  const list = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    return ASTROLOGERS.filter(
-      (a) =>
-        (skill === 'all' || a.skills.includes(skill)) &&
-        (!q || a.name.en.toLowerCase().includes(q) || a.name.hi.includes(q))
-    );
-  }, [query, skill]);
+  // GET /astrologers?skill=&q= (search debounced); the bundled panel is the fallback.
+  const [q, setQ] = useState('');
+  useEffect(() => {
+    const id = setTimeout(() => setQ(query.trim()), 300);
+    return () => clearTimeout(id);
+  }, [query]);
+  const { list } = useAstrologers({ skill, q });
 
   const reset = () => {
     setQuery('');

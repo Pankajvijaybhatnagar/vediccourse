@@ -42,7 +42,10 @@ export function Summary({ totals, children }) {
           {t({ en: `Add ${formatINR(remaining)} more for free shipping.`, hi: `मुफ़्त डिलीवरी के लिए ${formatINR(remaining)} और जोड़ें।` })}
         </p>
       )}
-      <p className={styles.small}>{t({ en: 'Prices include GST.', hi: 'मूल्य में GST शामिल है।' })}</p>
+      <p className={styles.small}>
+        {t({ en: 'Prices include GST.', hi: 'मूल्य में GST शामिल है।' })}
+        {totals.confirmed === false && ' ' + t({ en: 'Final prices are confirmed when you place the order.', hi: 'अंतिम मूल्य ऑर्डर करते समय पुष्ट होंगे।' })}
+      </p>
       {children}
     </aside>
   );

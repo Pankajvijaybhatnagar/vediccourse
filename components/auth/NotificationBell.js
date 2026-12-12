@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { Bell, CalendarDays, CalendarCheck2, Megaphone, Radio, Sparkles, Sun, Info } from 'lucide-react';
-import { api } from '@/lib/api';
+import { asList } from '@/lib/api';
+import { listNotifications, markNotificationRead, markAllNotificationsRead } from '@/lib/services/notifications';
 import { useAuth } from '@/lib/auth';
 import { useLang } from '@/lib/i18n';
 import styles from '../Header.module.css';
@@ -19,6 +20,18 @@ const PROMOS = [
 const TYPE_ICON = { booking: CalendarCheck2, horoscope: Sun, panchang: CalendarDays, live: Radio, offer: Megaphone, general: Bell, system: Info };
 
 const POLL_MS = 2 * 60 * 1000;
+
+/** Accepts the server's notification row in either { title:{en,hi} } or title_en / title_hi form. */
+const bi = (n, k) => n[k] && typeof n[k] === 'object' ? n[k] : n[k] ? { en: n[k], hi: n[k] } : n[`${k}En`] || n[`${k}Hi`] ? { en: n[`${k}En`] || n[`${k}Hi`], hi: n[`${k}Hi`] || n[`${k}En`] } : null;
+const normalize = (n) => ({
+  ...n,
+  id: String(n.id),
+  type: n.type || 'general',
+  title: bi(n, 'title') || { en: '', hi: '' },
+  body: bi(n, 'body'),
+  read: Boolean(n.read ?? n.isRead ?? n.readAt),
+  createdAt: n.createdAt || n.created || n.at,
+});
 
 function timeAgo(iso, lang) {
   const diff = (new Date(iso).getTime() - Date.now()) / 1000;
@@ -54,9 +67,10 @@ export default function NotificationBell() {
     if (!user) return;
     setStatus((s) => (s === 'ready' ? s : 'loading'));
     try {
-      const res = await api('/notifications?limit=15');
-      setItems(res.data);
-      setUnread(res.meta?.unreadCount ?? res.data.filter((n) => !n.read).length);
+      const res = await listNotifications(15);
+      const list = asList(res.data).map(normalize);
+      setItems(list);
+      setUnread(res.meta?.unreadCount ?? res.data?.unreadCount ?? list.filter((n) => !n.read).length);
       setStatus('ready');
     } catch {
       setStatus('error');
@@ -99,7 +113,7 @@ export default function NotificationBell() {
     if (!n.read) {
       setItems((list) => list.map((x) => (x.id === n.id ? { ...x, read: true } : x)));
       setUnread((c) => Math.max(0, c - 1));
-      api(`/notifications/${n.id}/read`, { method: 'PATCH' }).catch(() => {});
+      markNotificationRead(n.id).catch(() => {});
     }
     if (isInternal(n.href)) {
       setOpen(false);
@@ -111,7 +125,7 @@ export default function NotificationBell() {
     setItems((list) => list.map((x) => ({ ...x, read: true })));
     setUnread(0);
     try {
-      await api('/notifications/read-all', { method: 'PATCH' });
+      await markAllNotificationsRead();
     } catch {
       load();
     }

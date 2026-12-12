@@ -5,13 +5,14 @@ import { ArrowRight, Gem } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import Reveal from '@/components/Reveal';
 import GemImage from '@/components/shop/GemImage';
-import { PLANETS, PRODUCTS, formatINR } from '@/lib/shop/products';
+import { PLANETS, formatINR, visibleProducts } from '@/lib/shop/products';
+import { useCart } from '@/lib/shop/cart';
 import styles from './ratnaShopSection.module.css';
-
-const MAIN = PRODUCTS.filter((p) => p.type === 'ratna');
 
 export default function RatnaShopSection() {
   const { t } = useLang();
+  useCart(); // re-render when the server catalogue arrives
+  const MAIN = visibleProducts().filter((p) => p.type === 'ratna');
   return (
     <section className={styles.section} aria-labelledby="ratna-home-title">
       <Reveal className={styles.head}>

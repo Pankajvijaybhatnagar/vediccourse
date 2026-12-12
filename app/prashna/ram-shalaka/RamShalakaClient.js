@@ -100,7 +100,7 @@ export default function RamShalakaClient() {
 
       {done && (
         <div ref={resultRef} style={{ scrollMarginTop: 'calc(var(--header-h) + 16px)' }}>
-          <VerdictCard verdict={c.verdict} title={{ en: `Chaupai ${c.index + 1} of 9 · ${c.kand.en}`, hi: `चौपाई ${c.index + 1}/9 · ${c.kand.hi}` }} onReset={() => setStart(null)}>
+          <VerdictCard verdict={c.verdict} title={{ en: `Chaupai ${c.index + 1} of 9 · ${c.kand.en}`, hi: `चौपाई ${c.index + 1}/9 · ${c.kand.hi}` }} onReset={() => setStart(null)} method="ram-shalaka" inputs={{ start }} result={{ chaupai: c.index + 1, line1: c.line1, line2: c.line2 }}>
             <div className={s.chaupai}>
               <p>{c.line1}</p>
               <p>{c.line2}</p>

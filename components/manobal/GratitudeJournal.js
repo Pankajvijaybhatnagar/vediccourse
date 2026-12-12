@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { useLang } from '@/lib/i18n';
 import useStoredState, { todayKey } from '@/lib/useStoredState';
+import useManobalSync, { usePullOnSync, byDate, daysAgo, parseMaybe } from '@/lib/manobal/useManobalSync';
+import { getGratitude, saveGratitude } from '@/lib/services/manobal';
 import styles from './tools.module.css';
 
 const PROMPTS = [
@@ -22,7 +24,25 @@ export default function GratitudeJournal() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [loaded]);
 
-  const save = () => setJournal((j) => ({ ...j, [today]: items }));
+  const { push } = useManobalSync();
+
+  usePullOnSync(
+    () => getGratitude({ from: daysAgo(90), to: daysAgo(0) }),
+    (data) => {
+      const server = byDate(data, (r) => {
+        const v = parseMaybe(Array.isArray(r) ? r : r.items, []);
+        return Array.isArray(v) ? v : [];
+      });
+      setJournal((j) => ({ ...j, ...server }));
+      if (server[today]) setItems([...server[today], '', '', ''].slice(0, 3));
+    }
+  );
+
+  const save = () => {
+    const prev = journal[today] || [];
+    setJournal((j) => ({ ...j, [today]: items }));
+    if (JSON.stringify(prev) !== JSON.stringify(items)) push(() => saveGratitude(today, items));
+  };
 
   // Consecutive days with at least one entry, ending today or yesterday.
   const streak = (() => {

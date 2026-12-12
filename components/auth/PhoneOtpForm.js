@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { MessageSquareText, Smartphone } from 'lucide-react';
-import { api } from '@/lib/api';
+import { sendPhoneOtp, verifyPhoneOtp } from '@/lib/services/auth';
 import { useLang } from '@/lib/i18n';
 import { authErrorMessage } from './errors';
 import styles from './auth.module.css';
@@ -18,11 +18,11 @@ const WhatsAppIcon = (props) => (
 
 /**
  * Phone + OTP sign-in. `config` is providers.phoneOtp from GET /auth/providers.
- * Calls onAuthenticated(data) with the /auth/otp/verify response data.
+ * Calls onAuthenticated(data) with the POST /auth/phone/verify-otp response data (tokens + user).
  */
 export default function PhoneOtpForm({ config, onAuthenticated, autoFocus = true }) {
   const { t } = useLang();
-  const length = config?.length || 4;
+  const length = Number(config?.length) || 6;
   const [step, setStep] = useState('phone');
   const [phone, setPhone] = useState('');
   const [otp, setOtp] = useState('');
@@ -54,11 +54,11 @@ export default function PhoneOtpForm({ config, onAuthenticated, autoFocus = true
     setError(null);
     setBusy(true);
     try {
-      const body = { phone, ...(config?.allowChoice && { channel }) };
-      const { data } = await api('/auth/otp/send', { method: 'POST', body, auth: false });
-      setSentVia(data.channel);
-      setDevOtp(data.devOtp || ''); // only a local backend with OTP_DEV_ECHO=true returns this
-      setCooldown(data.resendInSeconds ?? 30);
+      const { data } = await sendPhoneOtp(phone, { channel: config?.allowChoice ? channel : undefined, countryCode: config?.countryCode });
+      setSentVia(data?.channel || channel);
+      // Only a local backend (SMS_DRIVER=log, PHONE_OTP_DEBUG=true) returns the code.
+      setDevOtp(String(data?.debugOtp || data?.devOtp || ''));
+      setCooldown(data?.resendInSeconds ?? data?.resendIn ?? 30);
       setOtp('');
       setStep('otp');
     } catch (err) {
@@ -77,8 +77,8 @@ export default function PhoneOtpForm({ config, onAuthenticated, autoFocus = true
     setError(null);
     setBusy(true);
     try {
-      const { data } = await api('/auth/otp/verify', { method: 'POST', body: { phone, otp }, auth: false });
-      onAuthenticated(data);
+      const { data } = await verifyPhoneOtp(phone, otp, { countryCode: config?.countryCode });
+      await onAuthenticated(data);
     } catch (err) {
       setError(authErrorMessage(err));
       if (err.code === 'OTP_EXPIRED' || err.code === 'OTP_LOCKED') setOtp('');

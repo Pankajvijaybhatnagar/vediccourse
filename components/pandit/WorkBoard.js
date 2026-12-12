@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { CalendarDays, Clock, MapPin, Plus, Users } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
@@ -73,7 +73,7 @@ export function JobCard({ job }) {
 
 export function PostJobDialog({ onClose, onPosted }) {
   const { t } = useLang();
-  const { postJob, me } = usePandit();
+  const { postJob, me, busy } = usePandit();
   const [f, setF] = useState({ ritual: 'satyanarayan', title: '', date: '', time: '', city: me?.city || '', total: '', needed: 1, description: '', lead: true });
   const [err, setErr] = useState({});
   const set = (k) => (e) => {
@@ -86,15 +86,17 @@ export function PostJobDialog({ onClose, onPosted }) {
   };
   const r = RITUALS[f.ritual];
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
+    if (busy) return;
     const er = {};
     if (!f.date) er.date = t({ en: 'Pick a date', hi: 'तारीख चुनें' });
     if (!f.city.trim()) er.city = t({ en: 'Enter the city', hi: 'शहर लिखें' });
     if (!(Number(f.total) > 0)) er.total = t({ en: 'Enter the total dakshina', hi: 'कुल दक्षिणा लिखें' });
     setErr(er);
     if (Object.keys(er).length) return;
-    const id = postJob({ ...f, title: f.title.trim() || `${t(r.label)} — ${f.city}`, total: Number(f.total), needed: Math.max(1, Number(f.needed) || 1) });
+    const id = await postJob({ ...f, title: f.title.trim() || `${t(r.label)} — ${f.city}`, total: Number(f.total), needed: Math.max(1, Number(f.needed) || 1) });
+    if (!id) return;
     onPosted?.(id);
     onClose();
   };
@@ -169,8 +171,14 @@ export function PostJobDialog({ onClose, onPosted }) {
 
 export default function WorkBoard() {
   const { t } = useLang();
-  const { jobs, me, loaded } = usePandit();
+  const { jobs, me, loaded, loadJobs } = usePandit();
   const [tab, setTab] = useState('open');
+
+  // Refresh the board each time the page opens (the store loaded it once for the section).
+  useEffect(() => {
+    if (loaded) loadJobs().catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded]);
   const [ritual, setRitual] = useState('');
   const [posting, setPosting] = useState(false);
   const [toast, showToast] = useToast();

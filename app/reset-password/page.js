@@ -5,8 +5,11 @@ export const metadata = {
   robots: { index: false, follow: false },
 };
 
+const one = (v) => (Array.isArray(v) ? v[0] : v) || '';
+
 export default async function ResetPasswordPage({ searchParams }) {
   const sp = await searchParams;
-  const token = Array.isArray(sp?.token) ? sp.token[0] : sp?.token;
-  return <ResetPasswordForm token={/^[a-f0-9]{64}$/.test(token || '') ? token : null} />;
+  const email = one(sp?.email).slice(0, 254);
+  const otp = one(sp?.otp || sp?.code).replace(/\D/g, '').slice(0, 8);
+  return <ResetPasswordForm email={email} otp={otp} />;
 }

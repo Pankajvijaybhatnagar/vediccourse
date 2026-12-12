@@ -6,6 +6,8 @@ import { useLang } from '@/lib/i18n';
 import compressImage from '@/lib/compressImage';
 import useQuestion from '@/lib/prashna/useQuestion';
 import { FINGERS } from '@/lib/prashna/swarAnguli';
+import { runAiReading, normalizeAnswer } from '@/lib/ai/reading';
+import PastReadings from '@/components/saved/PastReadings';
 import { MethodTabs, QuestionBox, VerdictCard, Disclaimer, StepHead, prashnaStyles as s } from '@/components/prashna/ui';
 
 // Which lines and mounts answer which kind of question (Samudrik Shastra).
@@ -114,14 +116,8 @@ export default function HastRekhaPrashnaClient() {
     setError('');
     setAnswer(null);
     try {
-      const res = await fetch('/api/prashna', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: photo.data, mediaType: photo.mediaType, gender, hand, question: q.text, category: q.category }),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(data.error || 'failed');
-      setAnswer(data.answer);
+      const ans = await runAiReading('prashna', { image: photo.data, mediaType: photo.mediaType, gender, hand, question: q.text, category: q.category });
+      setAnswer(normalizeAnswer(ans));
     } catch (err) {
       setError(err.message && err.message !== 'failed' ? err.message : t({ en: 'Something went wrong. Please try again.', hi: 'कुछ गड़बड़ हुई। कृपया पुनः प्रयास करें।' }));
     } finally {
@@ -194,13 +190,15 @@ export default function HastRekhaPrashnaClient() {
         </div>
       </section>
 
+      <PastReadings type="prashna" onOpen={(a) => setAnswer(normalizeAnswer(a))} />
+
       {answer && !answer.is_palm && (
         <p className={s.error} role="alert">
           <AlertTriangle size={18} /> {t(answer.problem) || t({ en: 'Please upload a clear photo of an open palm.', hi: 'कृपया खुली हथेली की साफ़ फ़ोटो अपलोड करें।' })}
         </p>
       )}
       {answer?.is_palm && (
-        <VerdictCard verdict={answer.verdict} title={{ en: 'Hast Rekha Prashna', hi: 'हस्त रेखा प्रश्न' }} onReset={() => setAnswer(null)}>
+        <VerdictCard verdict={answer.verdict} title={{ en: 'Hast Rekha Prashna', hi: 'हस्त रेखा प्रश्न' }} onReset={() => setAnswer(null)} method="hast-rekha" inputs={{ gender, hand, ai: true }} result={{ answer }}>
           <p style={{ margin: 0, lineHeight: 1.7 }}>{t(answer.answer)}</p>
           {answer.signs.length > 0 && (
             <div className={s.subGrid}>
@@ -257,7 +255,7 @@ export default function HastRekhaPrashnaClient() {
       </section>
 
       {fingerData && (
-        <VerdictCard verdict={fingerData.verdict} title={{ en: `Anguli Prashna · ${fingerData.name.en}`, hi: `अंगुली प्रश्न · ${fingerData.name.hi}` }} onReset={() => setFinger(null)}>
+        <VerdictCard verdict={fingerData.verdict} title={{ en: `Anguli Prashna · ${fingerData.name.en}`, hi: `अंगुली प्रश्न · ${fingerData.name.hi}` }} onReset={() => setFinger(null)} method="hast-rekha" inputs={{ finger: fingerData.key }}>
           <p style={{ margin: 0, lineHeight: 1.7 }}>{t(fingerData.text)}</p>
           <dl className={s.factList}>
             <div>

@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { CalendarCheck2, ChevronDown, Grid3x3, LogOut, UserRound } from 'lucide-react';
+import { CalendarCheck2, ChevronDown, Grid3x3, LogOut, Package, ShieldCheck, UserRound } from 'lucide-react';
 import { useAuth, displayName, initials } from '@/lib/auth';
 import { useLang } from '@/lib/i18n';
 import styles from '../Header.module.css';
@@ -12,7 +12,13 @@ export const ACCOUNT_LINKS = [
   { href: '/account', icon: UserRound, label: { en: 'My Account', hi: 'मेरा खाता' } },
   { href: '/account?tab=bookings', icon: CalendarCheck2, label: { en: 'My Bookings', hi: 'मेरी बुकिंग' } },
   { href: '/account?tab=kundlis', icon: Grid3x3, label: { en: 'Saved Kundlis', hi: 'सहेजी कुंडलियाँ' } },
+  { href: '/account?tab=orders', icon: Package, label: { en: 'My Orders', hi: 'मेरे ऑर्डर' } },
 ];
+
+const ADMIN_LINK = { href: '/admin', icon: ShieldCheck, label: { en: 'Admin panel', hi: 'एडमिन पैनल' } };
+
+/** Account links for this user (admins also get the admin panel). */
+export const accountLinks = (user) => (user?.role === 'admin' ? [...ACCOUNT_LINKS, ADMIN_LINK] : ACCOUNT_LINKS);
 
 export function Avatar({ user, size = 36 }) {
   const url = user?.avatar?.url;
@@ -74,7 +80,7 @@ export default function UserMenu() {
               <small>{user.email || (user.phone ? `+91 ${user.phone}` : '')}</small>
             </div>
           </div>
-          {ACCOUNT_LINKS.map(({ href, icon: Icon, label }) => (
+          {accountLinks(user).map(({ href, icon: Icon, label }) => (
             <Link key={href} href={href} className={styles.userLink} role="menuitem" onClick={() => setOpen(false)}>
               <Icon size={16} aria-hidden="true" /> {t(label)}
             </Link>

@@ -22,7 +22,7 @@ export default function Earnings() {
 function Inner() {
   const { t } = useLang();
   const fmt = useDate();
-  const { ledger, jobs, myYajmans, me } = usePandit();
+  const { ledger, jobs, myYajmans, me, earnings } = usePandit();
 
   const data = useMemo(() => {
     const mine = ledger.filter((l) => l.panditId === ME);
@@ -33,8 +33,22 @@ function Inner() {
     const direct = myYajmans.flatMap((y) => (y.history || []).map((h) => ({ ...h, yajman: y.name, yajmanId: y.id }))).filter((h) => h.amount > 0);
     const directTotal = direct.reduce((a, h) => a + h.amount, 0);
     const pending = jobs.filter((j) => j.status === 'completed' && j.team.some((m) => m.panditId === ME)).length;
-    return { mine, jobById, network, commission, direct, directTotal, pending };
-  }, [ledger, jobs, myYajmans]);
+    // GET /pandit-sangh/earnings totals win over the local estimate when the server sent them.
+    const e = earnings || {};
+    const num = (v, fallback) => (v === undefined || v === null || Number.isNaN(Number(v)) ? fallback : Number(v));
+    const serverDirect = Array.isArray(e.direct)
+      ? e.direct.map((h, i) => ({ ...h, id: h.id ?? `${h.yajmanId}-${h.date}-${i}`, yajman: h.yajmanName ?? h.yajman, yajmanId: h.yajmanId !== undefined && h.yajmanId !== null ? String(h.yajmanId) : h.yajmanId, amount: Number(h.amount) || 0 }))
+      : null;
+    return {
+      mine,
+      jobById,
+      network: num(e.network, network),
+      commission: num(e.commission, commission),
+      direct: serverDirect || direct,
+      directTotal: num(e.directTotal, directTotal),
+      pending: num(e.pending, pending),
+    };
+  }, [ledger, jobs, myYajmans, earnings]);
 
   return (
     <>
@@ -78,7 +92,7 @@ function Inner() {
                     return (
                       <tr key={l.id}>
                         <td>{fmt(l.at)}</td>
-                        <td>{j ? <Link href={`/pandit-sangh/kaam/${j.id}`}>{j.title}</Link> : '—'}</td>
+                        <td>{j ? <Link href={`/pandit-sangh/kaam/${j.id}`}>{j.title}</Link> : l.jobTitle || l.title ? <Link href={`/pandit-sangh/kaam/${l.jobId}`}>{l.jobTitle || l.title}</Link> : '—'}</td>
                         <td className={s.num}>
                           <strong style={{ color: 'var(--green)' }}>{inr(l.amount)}</strong>
                         </td>
@@ -110,7 +124,7 @@ function Inner() {
                   </tr>
                 </thead>
                 <tbody>
-                  {data.direct
+                  {[...data.direct]
                     .sort((a, b) => (b.date || '').localeCompare(a.date || ''))
                     .map((h) => (
                       <tr key={h.id}>

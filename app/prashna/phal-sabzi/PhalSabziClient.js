@@ -132,6 +132,9 @@ export default function PhalSabziClient() {
             verdict={r.verdict}
             title={{ en: `${result.item ? result.item.emoji + ' ' : ''}${result.name} · score ${r.score}`, hi: `${result.item ? result.item.emoji + ' ' : ''}${result.name} · अंक ${r.score}` }}
             onReset={() => setResult(null)}
+            method="phal-sabzi"
+            inputs={{ name: result.name, itemId: result.item?.id || null }}
+            result={{ score: r.score }}
           >
             <div className={s.calc}>
               <div className={s.calcRow}>

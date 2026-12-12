@@ -38,7 +38,7 @@ function loadDistrict(stateId, districtId) {
 
 /**
  * Janam Sthan picker for India: State → District → Village / Town.
- * Calls onChange with { lat, lon, tz, name: {en, hi} } or null while incomplete.
+ * Calls onChange with { lat, lon, tz, name: {en, hi}, stateId, districtId, village } or null while incomplete.
  * If no village is chosen, the district's centre is used.
  */
 export default function BirthPlacePicker({ onChange, error, idPrefix = 'bp' }) {
@@ -76,9 +76,9 @@ export default function BirthPlacePicker({ onChange, error, idPrefix = 'bp' }) {
     if (!state || !district) return onChange(null);
     const tail = { en: `${district.en}, ${state.en}`, hi: `${district.hi || district.en}, ${state.hi}` };
     if (village) {
-      onChange({ lat: village.lat, lon: village.lon, tz: 5.5, name: { en: `${village.name}, ${tail.en}`, hi: `${village.name}, ${tail.hi}` } });
+      onChange({ lat: village.lat, lon: village.lon, tz: 5.5, name: { en: `${village.name}, ${tail.en}`, hi: `${village.name}, ${tail.hi}` }, stateId: state.id, districtId: district.id, village: village.name });
     } else {
-      onChange({ lat: district.lat, lon: district.lon, tz: 5.5, name: tail });
+      onChange({ lat: district.lat, lon: district.lon, tz: 5.5, name: tail, stateId: state.id, districtId: district.id, village: "" });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, district, village]);

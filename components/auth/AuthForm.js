@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { Mail, Smartphone, ShieldCheck } from 'lucide-react';
-import { api } from '@/lib/api';
+import { updateProfile, socialSignIn } from '@/lib/services/auth';
 import { useAuth } from '@/lib/auth';
 import { useLang } from '@/lib/i18n';
 import PhoneOtpForm from './PhoneOtpForm';
@@ -13,7 +13,7 @@ import styles from './auth.module.css';
 
 function NameStep({ user, onDone }) {
   const { t } = useLang();
-  const { setUser } = useAuth();
+  const { setUser, refreshUser } = useAuth();
   const [name, setName] = useState(user?.name || '');
   const [error, setError] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -26,9 +26,10 @@ function NameStep({ user, onDone }) {
     }
     setBusy(true);
     try {
-      const { data } = await api('/users/me', { method: 'PATCH', body: { name: name.trim() } });
-      setUser(data);
-      onDone(data);
+      const { data } = await updateProfile({ name: name.trim() });
+      const updated = data?.id != null || data?.user ? { ...user, ...(data.user || data), name: name.trim() } : await refreshUser().catch(() => ({ ...user, name: name.trim() }));
+      setUser(updated);
+      onDone(updated);
     } catch (err) {
       setError(authErrorMessage(err));
       setBusy(false);
@@ -99,10 +100,10 @@ export default function AuthForm({ onSuccess, initialMode, onNavigate }) {
 
   const activeTab = tab === 'phone' && !phoneOn ? 'email' : tab === 'email' && !emailOn ? 'phone' : tab;
 
-  const authenticated = (data) => {
-    completeSignIn(data);
-    if (data.isNewUser && !data.user?.name) setPendingUser(data.user);
-    else onSuccess?.(data.user);
+  const authenticated = async (data) => {
+    const signedIn = await completeSignIn(data);
+    if (signedIn && !signedIn.name) setPendingUser(signedIn);
+    else onSuccess?.(signedIn);
   };
 
   const onSocialToken = async (provider, payload, sdkError) => {
@@ -113,8 +114,8 @@ export default function AuthForm({ onSuccess, initialMode, onNavigate }) {
     }
     setSocialBusy(true);
     try {
-      const { data } = await api(`/auth/social/${provider}`, { method: 'POST', body: payload, auth: false });
-      authenticated(data);
+      const { data } = await socialSignIn(provider, payload);
+      await authenticated(data);
     } catch (err) {
       setSocialError(authErrorMessage(err));
     } finally {

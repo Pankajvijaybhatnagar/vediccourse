@@ -1,7 +1,10 @@
 'use client';
 
 import { useLang } from '@/lib/i18n';
+import { useRef } from 'react';
 import useStoredState, { todayKey } from '@/lib/useStoredState';
+import useManobalSync, { usePullOnSync, byDate, daysAgo, parseMaybe } from '@/lib/manobal/useManobalSync';
+import { getMood, saveMood } from '@/lib/services/manobal';
 import styles from './tools.module.css';
 
 const MOODS = [
@@ -29,7 +32,25 @@ export default function MoodTracker() {
   const today = todayKey();
   const entry = log[today] || { mood: 0, tags: [], note: '' };
 
-  const update = (patch) => setLog((l) => ({ ...l, [today]: { ...entry, ...(l[today] || {}), ...patch } }));
+  const { push } = useManobalSync();
+  const pushTimer = useRef(null);
+
+  // Sync on: the last 90 days from the account are merged in (the account copy wins per day).
+  usePullOnSync(
+    () => getMood({ from: daysAgo(90), to: daysAgo(0) }),
+    (data) => {
+      const server = byDate(data, (r) => ({ mood: Number(r.mood) || 0, tags: parseMaybe(r.tags, []) || [], note: r.note || '' }));
+      setLog((l) => ({ ...l, ...server }));
+    }
+  );
+
+  const update = (patch) => {
+    const next = { ...entry, ...(log[today] || {}), ...patch };
+    setLog((l) => ({ ...l, [today]: { ...entry, ...(l[today] || {}), ...patch } }));
+    // Debounced so typing the note sends one request.
+    clearTimeout(pushTimer.current);
+    pushTimer.current = setTimeout(() => push(() => saveMood({ date: today, mood: next.mood || 0, tags: next.tags || [], note: next.note || '' })), 700);
+  };
 
   // Last 14 days for the chart.
   const days = Array.from({ length: 14 }, (_, i) => {

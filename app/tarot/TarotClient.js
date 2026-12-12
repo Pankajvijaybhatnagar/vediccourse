@@ -1,8 +1,10 @@
 'use client';
 
 import { useState } from 'react';
-import { drawCards, SPREAD_POSITIONS } from '@/lib/tarot';
+import { drawCards, MAJOR_ARCANA, SPREAD_POSITIONS } from '@/lib/tarot';
 import { useLang } from '@/lib/i18n';
+import { SaveButton, SavedList, useSavedList, fmtWhen } from '@/components/saved/Saved';
+import { deleteTarotReading, listTarotReadings, saveTarotReading } from '@/lib/services/userData';
 import styles from './tarot.module.css';
 
 function CardBack() {
@@ -19,8 +21,9 @@ function CardBack() {
 }
 
 export default function TarotClient() {
-  const { t } = useLang();
+  const { t, lang } = useLang();
   const [question, setQuestion] = useState('');
+  const [drawnAt, setDrawnAt] = useState(null);
   const [cards, setCards] = useState(null);
   const [flipped, setFlipped] = useState([false, false, false]);
   const [shuffling, setShuffling] = useState(false);
@@ -31,12 +34,35 @@ export default function TarotClient() {
     setFlipped([false, false, false]);
     setTimeout(() => {
       setCards(drawCards(3));
+      setDrawnAt(new Date().toISOString());
       setShuffling(false);
     }, 1200);
   };
 
   const flip = (i) => setFlipped((f) => f.map((v, j) => (j === i ? true : v)));
   const allFlipped = cards && flipped.every(Boolean);
+
+  /* ---------- saved readings (account) ---------- */
+  const saved = useSavedList(listTarotReadings);
+  const saveReading = () =>
+    saveTarotReading({ question, cards: cards.map((c) => ({ name: c.name.en, isReversed: Boolean(c.isReversed) })), drawnAt: drawnAt || new Date().toISOString() }).then((res) => {
+      saved.reload();
+      return res;
+    });
+  const openSaved = (r) => {
+    const list = (Array.isArray(r.cards) ? r.cards : [])
+      .map((c) => {
+        const base = MAJOR_ARCANA.find((m) => m.name.en === (c.name?.en || c.name));
+        return base ? { ...base, isReversed: Boolean(c.isReversed) } : null;
+      })
+      .filter(Boolean);
+    if (!list.length) return;
+    setQuestion(r.question || '');
+    setDrawnAt(r.drawnAt || null);
+    setCards(list);
+    setFlipped(list.map(() => true));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   return (
     <section className={styles.section}>
@@ -118,6 +144,7 @@ export default function TarotClient() {
 
             {allFlipped && (
               <div className={`${styles.again} fade-up`}>
+                <SaveButton key={drawnAt || ''} label={{ en: 'Save this reading', hi: 'यह रीडिंग सहेजें' }} onSave={saveReading} />
                 <button className="btn btn-ghost btn-lg" onClick={draw}>
                   ↻ {t({ en: 'Draw Again', hi: 'फिर से चुनें' })}
                 </button>
@@ -125,6 +152,15 @@ export default function TarotClient() {
             )}
           </>
         )}
+
+        <SavedList
+          title={{ en: 'My saved tarot readings', hi: 'मेरी सहेजी गई टैरो रीडिंग' }}
+          list={saved}
+          getTitle={(r) => r.question || (Array.isArray(r.cards) ? r.cards.map((c) => c.name?.en || c.name).join(' · ') : 'Tarot')}
+          getSubtitle={(r) => fmtWhen(r.drawnAt || r.createdAt, lang)}
+          onOpen={openSaved}
+          onDelete={(r) => deleteTarotReading(r.id)}
+        />
       </div>
     </section>
   );

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { AlertTriangle, Camera, Hand, Sparkles, Upload } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import compressImage from '@/lib/compressImage';
+import { runAiReading, normalizeReport } from '@/lib/ai/reading';
+import PastReadings from '@/components/saved/PastReadings';
 import styles from './palmistry.module.css';
 
 const LINES = [
@@ -92,14 +94,8 @@ export default function PalmistryClient() {
     setLoading(true);
     setReport(null);
     try {
-      const res = await fetch('/api/palmistry', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image: photo.data, mediaType: photo.mediaType, gender, hand, name }),
-      });
-      const json = await res.json().catch(() => ({}));
-      if (!res.ok) throw new Error(json.error || 'failed');
-      setReport(json.report);
+      const rep = await runAiReading('palm', { image: photo.data, mediaType: photo.mediaType, gender, hand, name });
+      setReport(normalizeReport(rep));
       requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
     } catch (err) {
       setError(err.message && err.message !== 'failed' ? err.message : t({ en: 'Palm reading failed. Please try again.', hi: 'हस्त रेखा विश्लेषण नहीं हो सका, कृपया पुनः प्रयास करें।' }));
@@ -206,6 +202,14 @@ export default function PalmistryClient() {
             )}
           </button>
         </form>
+
+        <PastReadings
+          type="palm"
+          onOpen={(rep) => {
+            setReport(normalizeReport(rep));
+            requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+          }}
+        />
 
         {r && (
           <div ref={resultRef} className={styles.result}>

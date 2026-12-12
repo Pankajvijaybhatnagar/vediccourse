@@ -21,7 +21,7 @@ export default function Messages() {
 function Inner() {
   const { t, lang } = useLang();
   const params = useSearchParams();
-  const { messages, connections, panditById, sendMessage } = usePandit();
+  const { messages, connections, panditById, sendMessage, loadConversation, loadThreads, loadPandit, busy } = usePandit();
   const [text, setText] = useState('');
   const body = useRef(null);
 
@@ -41,15 +41,34 @@ function Inner() {
   const other = panditById(current);
   const convo = messages.filter((m) => (m.from === ME && m.to === current) || (m.to === ME && m.from === current));
 
+  // Open conversation: fetch it now and poll for new messages every 20 s (threads too).
+  useEffect(() => {
+    if (!current) return;
+    loadConversation(current);
+    const id = setInterval(() => {
+      loadConversation(current);
+      loadThreads().catch(() => {});
+    }, 20000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current]);
+
+  // ?to= a pandit not seen yet (e.g. from a profile page): fetch their summary.
+  useEffect(() => {
+    if (current && !other) loadPandit(current);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [current, Boolean(other)]);
+
   useEffect(() => {
     body.current?.scrollTo({ top: body.current.scrollHeight, behavior: 'smooth' });
   }, [convo.length, current]);
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    if (!text.trim() || !current) return;
-    sendMessage(current, text.trim());
+    if (!text.trim() || !current || busy) return;
+    const msg = text.trim().slice(0, 2000);
     setText('');
+    if (!(await sendMessage(current, msg))) setText(msg);
   };
 
   if (!threads.length && !other)
@@ -110,8 +129,8 @@ function Inner() {
                 )}
               </div>
               <form className={s.chatForm} onSubmit={submit}>
-                <input className="input" value={text} onChange={(e) => setText(e.target.value)} placeholder={t({ en: 'Write a message…', hi: 'संदेश लिखें…' })} aria-label={t({ en: 'Message', hi: 'संदेश' })} />
-                <button type="submit" className="btn btn-primary" disabled={!text.trim()} aria-label={t({ en: 'Send', hi: 'भेजें' })}>
+                <input className="input" maxLength={2000} value={text} onChange={(e) => setText(e.target.value)} placeholder={t({ en: 'Write a message…', hi: 'संदेश लिखें…' })} aria-label={t({ en: 'Message', hi: 'संदेश' })} />
+                <button type="submit" className="btn btn-primary" disabled={!text.trim() || busy} aria-label={t({ en: 'Send', hi: 'भेजें' })}>
                   <Send size={16} />
                 </button>
               </form>

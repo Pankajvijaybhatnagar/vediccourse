@@ -11,6 +11,8 @@ import { useLang } from '@/lib/i18n';
 import BirthPlacePicker from '@/components/BirthPlacePicker';
 import NorthIndianChart from '@/components/NorthIndianChart';
 import ManglikMeter from '@/components/ManglikMeter';
+import { SaveButton, SavedList, useSavedList, fmtWhen } from '@/components/saved/Saved';
+import { createMilan, deleteMilan, listMilans } from '@/lib/services/userData';
 import styles from './milan.module.css';
 
 const ABROAD = CITIES.filter((c) => c.tz !== 5.5);
@@ -258,13 +260,48 @@ export default function KundliMilanClient() {
 
     setLoading(true);
     setResult(null);
-    setTimeout(() => {
-      const kb = buildKundli({ date: boy.date, time: boy.time, lat: b.place.lat, lon: b.place.lon, tz: b.place.tz });
-      const kg = buildKundli({ date: girl.date, time: girl.time, lat: g.place.lat, lon: g.place.lon, tz: g.place.tz });
-      setResult({ milan: kundliMilan(kb, kg), kb, kg, boyName: boy.name.trim(), girlName: girl.name.trim() });
-      setLoading(false);
-      requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-    }, 600);
+    setTimeout(
+      () =>
+        showMatch(
+          { name: boy.name.trim(), date: boy.date, time: boy.time, place: b.place },
+          { name: girl.name.trim(), date: girl.date, time: girl.time, place: g.place }
+        ),
+      600
+    );
+  };
+
+  /** Matches two people ({ name, date, time, place }) — from the form or a saved match. */
+  const showMatch = useCallback((bp, gp) => {
+    const kb = buildKundli({ date: bp.date, time: bp.time, lat: Number(bp.place.lat), lon: Number(bp.place.lon), tz: Number(bp.place.tz) });
+    const kg = buildKundli({ date: gp.date, time: gp.time, lat: Number(gp.place.lat), lon: Number(gp.place.lon), tz: Number(gp.place.tz) });
+    setResult({ milan: kundliMilan(kb, kg), kb, kg, boyName: bp.name, girlName: gp.name, boyData: bp, girlData: gp });
+    setLoading(false);
+    requestAnimationFrame(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
+  }, []);
+
+  /* ---------- saved matches (account) ---------- */
+  const saved = useSavedList(listMilans);
+  const personBody = (p) => ({
+    name: p.name,
+    date: p.date,
+    time: p.time,
+    place: { name: p.place.name, lat: p.place.lat, lon: p.place.lon, tz: p.place.tz, stateId: p.place.stateId || '', districtId: p.place.districtId || '', village: p.place.village || '' },
+  });
+  const saveMatch = () =>
+    createMilan({
+      boy: personBody(result.boyData),
+      girl: personBody(result.girlData),
+      total: result.milan.total,
+      verdict: result.milan.verdict.tone,
+      recommended: Boolean(result.milan.recommended),
+    }).then((res) => {
+      saved.reload();
+      return res;
+    });
+  const openSaved = (sm) => {
+    if (!sm?.boy?.place || !sm?.girl?.place) return;
+    const fix = (p) => ({ ...p, time: String(p.time || '').slice(0, 5) });
+    showMatch(fix(sm.boy), fix(sm.girl));
   };
 
   const m = result?.milan;
@@ -295,6 +332,15 @@ export default function KundliMilanClient() {
           </button>
         </form>
 
+        <SavedList
+          title={{ en: 'My saved matches', hi: 'मेरे सहेजे गए मिलान' }}
+          list={saved}
+          getTitle={(sm) => `${sm.boy?.name || '—'} ♥ ${sm.girl?.name || '—'}`}
+          getSubtitle={(sm) => [`${sm.total ?? '?'}/36`, sm.recommended ? t({ en: 'Recommended', hi: 'अनुशंसित' }) : null, fmtWhen(sm.createdAt, lang)].filter(Boolean).join(' · ')}
+          onOpen={openSaved}
+          onDelete={(sm) => deleteMilan(sm.id)}
+        />
+
         {m && (
           <div ref={resultRef} className={styles.result}>
             <div className={`${styles.summary} ${styles['tone_' + m.verdict.tone]} fade-up`}>
@@ -312,6 +358,7 @@ export default function KundliMilanClient() {
                     ? t({ en: 'Recommended: gunas ≥ 18, no major dosha, Manglik compatible', hi: 'अनुशंसित: गुण ≥ 18, कोई प्रमुख दोष नहीं, मांगलिक अनुकूल' })
                     : t({ en: 'Needs attention: see the doshas and Manglik check below', hi: 'ध्यान दें: नीचे दिए दोष और मांगलिक जाँच देखें' })}
                 </span>
+                <SaveButton key={`${result.boyName}|${result.girlName}|${m.total}`} label={{ en: 'Save this match', hi: 'यह मिलान सहेजें' }} onSave={saveMatch} />
               </div>
             </div>
 

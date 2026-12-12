@@ -50,7 +50,7 @@ function Inner() {
   const { id } = useParams();
   const { t } = useLang();
   const router = useRouter();
-  const { myYajmans, saveYajman } = usePandit();
+  const { myYajmans, saveYajman, busy } = usePandit();
   const existing = id ? myYajmans.find((y) => y.id === id) : null;
   const [f, setF] = useState(() => ({ ...BLANK, ...(existing || {}) }));
   const [error, setError] = useState('');
@@ -66,20 +66,21 @@ function Inner() {
 
   const gotra = GOTRAS[f.gotra];
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
+    if (busy) return;
     if (!f.name.trim()) {
       setError(t({ en: 'Please enter the yajman’s name', hi: 'कृपया यजमान का नाम लिखें' }));
       window.scrollTo({ top: 0, behavior: 'smooth' });
       return;
     }
-    const newId = saveYajman({
+    const newId = await saveYajman({
       ...f,
       name: f.name.trim(),
       ancestors: f.ancestors.filter((a) => a.name.trim()),
       family: f.family.filter((m) => m.name.trim()),
     });
-    router.push(`/pandit-sangh/yajman/${newId}`);
+    if (newId) router.push(`/pandit-sangh/yajman/${newId}`);
   };
 
   return (
@@ -309,7 +310,7 @@ function Inner() {
           <button type="button" className="btn btn-ghost" onClick={() => router.back()}>
             {t({ en: 'Cancel', hi: 'रद्द करें' })}
           </button>
-          <button type="submit" className="btn btn-primary">
+          <button type="submit" className="btn btn-primary" disabled={busy}>
             {t({ en: 'Save yajman', hi: 'यजमान सहेजें' })}
           </button>
         </div>

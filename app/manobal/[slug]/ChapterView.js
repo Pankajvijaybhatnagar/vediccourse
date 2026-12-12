@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Clock, Users, Lightbulb, MessageSquareQuote, Sparkles, PenLine, ChevronLeft, ChevronRight, CircleCheck, ListChecks } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import PracticeTool from '@/components/manobal/PracticeTool';
 import HelpBanner from '@/components/manobal/HelpBanner';
+import useManobalSync, { usePullOnSync, useManobalProgressSync, parseMaybe } from '@/lib/manobal/useManobalSync';
+import { getReflections, markManobalChapter, saveReflections } from '@/lib/services/manobal';
 import styles from './chapter.module.css';
 
 const PROGRESS_KEY = 'vedicdhaam-manobal-progress';
@@ -25,12 +27,36 @@ function Reflection({ slug, questions }) {
   const key = `vedicdhaam-manobal-reflect-${slug}`;
   const [answers, setAnswers] = useState({});
   const [saved, setSaved] = useState(false);
+  const { on: synced, push } = useManobalSync();
+  const pushTimer = useRef(null);
 
   useEffect(() => {
     try {
       setAnswers(JSON.parse(localStorage.getItem(key) || '{}'));
     } catch {}
   }, [key]);
+
+  // Sync on: answers saved in the account fill in (the account wins per question); local-only answers are uploaded.
+  usePullOnSync(
+    () => getReflections(slug),
+    (data) => {
+      const row = Array.isArray(data) ? data[0] : data;
+      let server = parseMaybe(row?.answers ?? row, {});
+      if (!server || typeof server !== 'object' || Array.isArray(server)) server = {};
+      server = Object.fromEntries(Object.entries(server).filter(([k, v]) => /^\d+$/.test(k) && typeof v === 'string'));
+      let local = {};
+      try {
+        local = JSON.parse(localStorage.getItem(key) || '{}');
+      } catch {}
+      const merged = { ...local, ...server };
+      setAnswers(merged);
+      try {
+        localStorage.setItem(key, JSON.stringify(merged));
+      } catch {}
+      if (Object.keys(local).some((k) => !(k in server) && local[k])) push(() => saveReflections(slug, merged));
+    }
+  );
+  useEffect(() => () => clearTimeout(pushTimer.current), []);
 
   const update = (i, value) => {
     setAnswers((a) => {
@@ -39,6 +65,8 @@ function Reflection({ slug, questions }) {
         localStorage.setItem(key, JSON.stringify(next));
         setSaved(true);
       } catch {}
+      clearTimeout(pushTimer.current);
+      pushTimer.current = setTimeout(() => push(() => saveReflections(slug, next)), 900);
       return next;
     });
   };
@@ -62,8 +90,12 @@ function Reflection({ slug, questions }) {
       ))}
       <p className={styles.privacy}>
         {saved
-          ? t({ en: '✓ Saved privately on this device.', hi: '✓ इस उपकरण पर निजी रूप से सहेजा गया।' })
-          : t({ en: 'Your answers are saved only on this device, never sent anywhere.', hi: 'आपके उत्तर केवल इसी उपकरण पर सहेजे जाते हैं, कहीं भेजे नहीं जाते।' })}
+          ? synced
+            ? t({ en: '✓ Saved privately — on this device and, encrypted, in your account.', hi: '✓ निजी रूप से सहेजा गया — इस उपकरण पर और एन्क्रिप्टेड रूप में आपके खाते में।' })
+            : t({ en: '✓ Saved privately on this device.', hi: '✓ इस उपकरण पर निजी रूप से सहेजा गया।' })
+          : synced
+            ? t({ en: 'Manobal sync is on: your answers are saved on this device and, encrypted, in your account.', hi: 'मनोबल सिंक चालू है: आपके उत्तर इस उपकरण पर और एन्क्रिप्टेड रूप में आपके खाते में सहेजे जाते हैं।' })
+            : t({ en: 'Your answers are saved only on this device, never sent anywhere.', hi: 'आपके उत्तर केवल इसी उपकरण पर सहेजे जाते हैं, कहीं भेजे नहीं जाते।' })}
       </p>
     </div>
   );
@@ -74,9 +106,13 @@ export default function ChapterView({ chapter, prev, next, total }) {
   const [done, setDone] = useState(false);
   const num = (n) => (lang === 'hi' ? hiDigits(n) : n);
 
+  const { push: pushProgress } = useManobalSync();
+
   useEffect(() => {
     setDone(readProgress().includes(chapter.slug));
   }, [chapter.slug]);
+
+  useManobalProgressSync((list) => setDone(list.includes(chapter.slug)));
 
   const toggleDone = () => {
     const list = readProgress();
@@ -84,6 +120,7 @@ export default function ChapterView({ chapter, prev, next, total }) {
     try {
       localStorage.setItem(PROGRESS_KEY, JSON.stringify(nextList));
     } catch {}
+    pushProgress(() => markManobalChapter(chapter.slug, !done));
     setDone(!done);
   };
 

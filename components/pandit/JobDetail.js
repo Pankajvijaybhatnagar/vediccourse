@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { CalendarDays, CheckCircle2, Clock, HandCoins, MapPin, Trash2, UserMinus, UserPlus, X } from 'lucide-react';
@@ -18,12 +18,22 @@ export default function JobDetail() {
   const fmt = useDate();
   const router = useRouter();
   const store = usePandit();
-  const { jobs, panditById, me, loaded, applyJob, withdrawJob, hire, declineApplicant, setTeam, setJobStatus, releasePayment, deleteJob, ledger } = store;
-  const job = jobs.find((j) => j.id === id);
+  const { jobs, panditById, me, loaded, busy, loadJob, applyJob, withdrawJob, hire, declineApplicant, setTeam, setJobStatus, releasePayment, deleteJob, ledger } = store;
+  const job = jobs.find((j) => j.id === String(id));
   const [note, setNote] = useState('');
+  const [draft, setDraft] = useState(null); // team being edited (weights are saved on blur)
+  const [fetched, setFetched] = useState(false);
   const [toast, showToast] = useToast();
 
-  if (!loaded) return null;
+  // Job detail is a public read: fetch it fresh (with poster / team / applicant summaries).
+  useEffect(() => {
+    if (!loaded) return;
+    setFetched(false);
+    loadJob(String(id)).finally(() => setFetched(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [loaded, id]);
+
+  if (!loaded || (!job && !fetched)) return null;
   if (!job)
     return (
       <Shell>
@@ -41,12 +51,18 @@ export default function JobDetail() {
   const poster = panditById(job.postedBy);
   const inTeam = job.team.some((m) => m.panditId === ME);
   const applied = job.applicants.some((a) => a.panditId === ME);
-  const split = splitPayment(job.total, job.team);
+  const team = draft ?? job.team;
+  const split = splitPayment(job.total, team);
   const editable = mine && !['paid', 'cancelled'].includes(job.status);
   const myPayout = ledger.find((l) => l.jobId === job.id && l.panditId === ME);
 
-  const updateMember = (i, patch) => setTeam(job.id, job.team.map((m, j) => (j === i ? { ...m, ...patch } : m)));
-  const removeMember = (i) => setTeam(job.id, job.team.filter((_, j) => j !== i));
+  const commitTeam = (next) => {
+    setDraft(next);
+    setTeam(job.id, next).finally(() => setDraft(null));
+  };
+  const updateMember = (i, patch) => commitTeam(team.map((m, j) => (j === i ? { ...m, ...patch } : m)));
+  const editWeight = (i, weight) => setDraft(team.map((m, j) => (j === i ? { ...m, weight } : m)));
+  const removeMember = (i) => commitTeam(team.filter((_, j) => j !== i));
 
   return (
     <Shell>
@@ -95,9 +111,9 @@ export default function JobDetail() {
               </span>
             </div>
 
-            {job.team.length ? (
+            {team.length ? (
               <>
-                {job.team.map((m, i) => {
+                {team.map((m, i) => {
                   const p = panditById(m.panditId);
                   const po = split.payouts[i];
                   return (
@@ -121,7 +137,7 @@ export default function JobDetail() {
                         </span>
                       )}
                       {editable ? (
-                        <input className={`input ${s.smallInput}`} type="number" min="0" step="0.5" value={m.weight} onChange={(e) => updateMember(i, { weight: e.target.value })} aria-label={t({ en: 'Share weight', hi: 'हिस्सा भार' })} title={t({ en: 'Share weight', hi: 'हिस्सा भार' })} />
+                        <input className={`input ${s.smallInput}`} type="number" min="0" step="0.5" value={m.weight} onChange={(e) => editWeight(i, e.target.value)} onBlur={() => draft && commitTeam(draft)} aria-label={t({ en: 'Share weight', hi: 'हिस्सा भार' })} title={t({ en: 'Share weight', hi: 'हिस्सा भार' })} />
                       ) : (
                         <span className="muted">{po?.percent}%</span>
                       )}
@@ -194,10 +210,10 @@ export default function JobDetail() {
                           {a.note && ` · “${a.note}”`}
                         </small>
                       </div>
-                      <button className="btn btn-primary btn-sm" onClick={() => (hire(job.id, a.panditId, 'sahayak'), showToast(t({ en: 'Added to team', hi: 'टीम में जोड़ा' })))}>
+                      <button className="btn btn-primary btn-sm" disabled={busy} onClick={async () => (await hire(job.id, a.panditId, 'sahayak')) && showToast(t({ en: 'Added to team', hi: 'टीम में जोड़ा' }))}>
                         <UserPlus size={14} /> {t({ en: 'Add to team', hi: 'टीम में जोड़ें' })}
                       </button>
-                      <button className={s.iconBtn} onClick={() => declineApplicant(job.id, a.panditId)} aria-label={t({ en: 'Decline', hi: 'अस्वीकारें' })}>
+                      <button className={s.iconBtn} disabled={busy} onClick={() => declineApplicant(job.id, a.panditId)} aria-label={t({ en: 'Decline', hi: 'अस्वीकारें' })}>
                         <X size={16} />
                       </button>
                     </li>
@@ -219,12 +235,12 @@ export default function JobDetail() {
 
             {/* Poster's controls */}
             {mine && job.status === 'open' && (
-              <button className="btn btn-primary btn-block" disabled={!job.team.length} onClick={() => setJobStatus(job.id, 'staffed')}>
+              <button className="btn btn-primary btn-block" disabled={!job.team.length || busy} onClick={() => setJobStatus(job.id, 'staffed')}>
                 {t({ en: 'Team is final — close applications', hi: 'टीम तय — आवेदन बंद करें' })}
               </button>
             )}
             {mine && job.status === 'staffed' && (
-              <button className="btn btn-primary btn-block" onClick={() => setJobStatus(job.id, 'completed')}>
+              <button className="btn btn-primary btn-block" disabled={busy} onClick={() => setJobStatus(job.id, 'completed')}>
                 <CheckCircle2 size={16} /> {t({ en: 'Mark anushthan completed', hi: 'अनुष्ठान संपन्न चिह्नित करें' })}
               </button>
             )}
@@ -232,6 +248,7 @@ export default function JobDetail() {
               <>
                 <button
                   className="btn btn-primary btn-block"
+                  disabled={busy}
                   onClick={() => {
                     if (window.confirm(t({ en: `Release ${inr(split.distributable)} to ${job.team.length} pandits?`, hi: `${job.team.length} पंडितों को ${inr(split.distributable)} वितरित करें?` }))) releasePayment(job.id);
                   }}
@@ -266,15 +283,16 @@ export default function JobDetail() {
                 {applied ? (
                   <>
                     <p style={{ margin: '0 0 10px', fontWeight: 600 }}>{t({ en: 'You have applied. The poster will respond soon.', hi: 'आपने आवेदन किया है। पोस्टकर्ता जल्द उत्तर देंगे।' })}</p>
-                    <button className="btn btn-ghost btn-block" onClick={() => withdrawJob(job.id)}>
+                    <button className="btn btn-ghost btn-block" disabled={busy} onClick={() => withdrawJob(job.id)}>
                       {t({ en: 'Withdraw application', hi: 'आवेदन वापस लें' })}
                     </button>
                   </>
                 ) : (
                   <form
-                    onSubmit={(e) => {
+                    onSubmit={async (e) => {
                       e.preventDefault();
-                      applyJob(job.id, note.trim());
+                      if (busy) return;
+                      if (!(await applyJob(job.id, note.trim()))) return;
                       setNote('');
                       showToast(t({ en: 'Application sent', hi: 'आवेदन भेजा गया' }));
                     }}
@@ -285,7 +303,7 @@ export default function JobDetail() {
                       {t({ en: 'Note to the poster (optional)', hi: 'पोस्टकर्ता के लिए संदेश (वैकल्पिक)' })}
                     </label>
                     <textarea id="apply-note" className="input" rows={3} value={note} onChange={(e) => setNote(e.target.value)} style={{ minHeight: 80 }} placeholder={t({ en: 'Experience with this anushthan, availability…', hi: 'इस अनुष्ठान का अनुभव, उपलब्धता…' })} />
-                    <button type="submit" className="btn btn-primary btn-block">
+                    <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
                       {t({ en: 'Apply for this work', hi: 'इस काम हेतु आवेदन करें' })}
                     </button>
                     <p className="muted" style={{ fontSize: '0.8rem', margin: 0 }}>
@@ -318,8 +336,7 @@ export default function JobDetail() {
                 className={`${s.linkBtn} ${s.danger}`}
                 onClick={() => {
                   if (window.confirm(t({ en: 'Delete this post permanently?', hi: 'यह पोस्ट स्थायी रूप से हटाएँ?' }))) {
-                    deleteJob(job.id);
-                    router.push('/pandit-sangh/kaam');
+                    deleteJob(job.id).then((ok) => ok && router.push('/pandit-sangh/kaam'));
                   }
                 }}
               >

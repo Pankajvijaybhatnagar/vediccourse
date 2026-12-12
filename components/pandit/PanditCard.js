@@ -10,7 +10,7 @@ import { Avatar, Verified, styles as s } from './ui';
 /** Connect / pending / message button for one pandit. */
 export function ConnectButton({ panditId, block }) {
   const { t } = useLang();
-  const { me, connectionWith, connect, respondConnection } = usePandit();
+  const { me, busy, connectionWith, connect, respondConnection } = usePandit();
   const c = connectionWith(panditId);
   const cls = `btn btn-sm ${block ? 'btn-block' : ''}`;
 
@@ -28,7 +28,7 @@ export function ConnectButton({ panditId, block }) {
     );
   if (c?.status === 'pending' && c.to === ME)
     return (
-      <button type="button" className={`${cls} btn-primary`} onClick={() => respondConnection(c.id, true)}>
+      <button type="button" className={`${cls} btn-primary`} disabled={busy} onClick={() => respondConnection(c.id, true)}>
         <UserCheck size={15} /> {t({ en: 'Accept', hi: 'स्वीकारें' })}
       </button>
     );
@@ -39,7 +39,7 @@ export function ConnectButton({ panditId, block }) {
       </button>
     );
   return (
-    <button type="button" className={`${cls} btn-primary`} onClick={() => connect(panditId)}>
+    <button type="button" className={`${cls} btn-primary`} disabled={busy} onClick={() => connect(panditId)}>
       <UserPlus size={15} /> {t({ en: 'Connect', hi: 'जुड़ें' })}
     </button>
   );

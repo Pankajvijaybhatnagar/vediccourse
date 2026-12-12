@@ -1,15 +1,34 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { Printer, RotateCcw } from 'lucide-react';
+import { useAuth } from '@/lib/auth';
+import { getSamagri, saveSamagri } from '@/lib/services/userData';
 import styles from '../../karmkand.module.css';
 
 const KEY = (slug) => `vedicdhaam-samagri-${slug}`;
 
-// Tick-off list so people can gather everything before starting; remembered per pooja on this device.
+/** Server rows may be { checked } or a list of rows for this pooja. */
+const checkedFrom = (data) => {
+  const row = Array.isArray(data) ? data[0] : data;
+  let c = row?.checked ?? row;
+  if (typeof c === 'string') {
+    try {
+      c = JSON.parse(c);
+    } catch {
+      c = null;
+    }
+  }
+  return c && typeof c === 'object' && !Array.isArray(c) ? c : null;
+};
+
+// Tick-off list so people can gather everything before starting; remembered per pooja on this device,
+// and in the account (GET/PUT /account/samagri) for signed-in users.
 export default function SamagriChecklist({ slug, items }) {
+  const { user } = useAuth();
   const [done, setDone] = useState({});
+  const syncTimer = useRef(null);
 
   useEffect(() => {
     try {
@@ -17,12 +36,48 @@ export default function SamagriChecklist({ slug, items }) {
     } catch {}
   }, [slug]);
 
+  // Signed in: the account copy wins when it has ticks; otherwise this device's ticks are uploaded.
+  useEffect(() => {
+    if (!user) return;
+    let alive = true;
+    getSamagri(slug)
+      .then((res) => {
+        if (!alive) return;
+        const server = checkedFrom(res.data);
+        if (server && Object.values(server).some(Boolean)) {
+          setDone(server);
+          try {
+            localStorage.setItem(KEY(slug), JSON.stringify(server));
+          } catch {}
+        } else {
+          let local = {};
+          try {
+            local = JSON.parse(localStorage.getItem(KEY(slug)) || '{}');
+          } catch {}
+          if (Object.values(local).some(Boolean)) saveSamagri(slug, local).catch(() => {});
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [user, slug]);
+
+  // Debounced upload of every change while signed in.
+  const sync = (next) => {
+    if (!user) return;
+    clearTimeout(syncTimer.current);
+    syncTimer.current = setTimeout(() => saveSamagri(slug, next).catch(() => {}), 800);
+  };
+  useEffect(() => () => clearTimeout(syncTimer.current), []);
+
   const toggle = (s) => {
     setDone((d) => {
       const next = { ...d, [s]: !d[s] };
       try {
         localStorage.setItem(KEY(slug), JSON.stringify(next));
       } catch {}
+      sync(next);
       return next;
     });
   };
@@ -32,6 +87,7 @@ export default function SamagriChecklist({ slug, items }) {
     try {
       localStorage.removeItem(KEY(slug));
     } catch {}
+    sync({});
   };
 
   const count = items.filter((i) => done[i.slug]).length;

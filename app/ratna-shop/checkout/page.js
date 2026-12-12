@@ -1,16 +1,19 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { CheckCircle2, Lock } from 'lucide-react';
+import { CheckCircle2, CreditCard, Lock } from 'lucide-react';
 import { useLang } from '@/lib/i18n';
 import { useAuth } from '@/lib/auth';
 import { useCart } from '@/lib/shop/cart';
 import { formatINR } from '@/lib/shop/products';
+import { payWithRazorpay } from '@/lib/razorpay';
+import { getShopConfig } from '@/lib/services/shop';
+import { authErrorMessage } from '@/components/auth/errors';
 import { LineMeta, Summary } from '@/components/shop/CartParts';
 import styles from '@/components/shop/shop.module.css';
 
-const STATES = [
+const DEFAULT_STATES = [
   'Andhra Pradesh', 'Assam', 'Bihar', 'Chhattisgarh', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu & Kashmir',
   'Jharkhand', 'Karnataka', 'Kerala', 'Madhya Pradesh', 'Maharashtra', 'Odisha', 'Punjab', 'Rajasthan', 'Tamil Nadu', 'Telangana',
   'Uttar Pradesh', 'Uttarakhand', 'West Bengal', 'Other',
@@ -34,11 +37,46 @@ export default function CheckoutPage() {
   const [payment, setPayment] = useState('cod');
   const [errors, setErrors] = useState({});
   const [done, setDone] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+  const [pay, setPay] = useState({ state: 'idle', error: null }); // idle | paying | paid | dismissed | failed
+  const [states, setStates] = useState(DEFAULT_STATES);
+
+  // Full states / UTs list from GET /shop/config when the server provides one.
+  useEffect(() => {
+    getShopConfig()
+      .then((res) => {
+        const list = res.data?.STATES || res.data?.states;
+        if (Array.isArray(list) && list.length) setStates(list.map((x) => (typeof x === 'string' ? x : x.name || x.en || x.label?.en)).filter(Boolean));
+      })
+      .catch(() => {});
+  }, []);
+
+  // Pre-fill from the signed-in user once auth has loaded.
+  useEffect(() => {
+    if (!user) return;
+    setForm((f) => ({ ...f, name: f.name || user.name || '', phone: f.phone || user.phone || '', email: f.email || user.email || '' }));
+  }, [user]);
+
+  const startPayment = async (order) => {
+    setPay({ state: 'paying', error: null });
+    try {
+      const r = await payWithRazorpay({
+        orderNo: order.orderNo,
+        payment: order.gateway,
+        prefill: { name: order.customer?.name, contact: order.customer?.phone, email: order.customer?.email || undefined },
+        description: `Order #${order.orderNo}`,
+      });
+      setPay({ state: r.status, error: null });
+    } catch (err) {
+      setPay({ state: 'failed', error: err?.code ? authErrorMessage(err) : { en: err?.message || 'Payment failed.', hi: 'भुगतान असफल रहा।' } });
+    }
+  };
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const needsGotra = lines.some((l) => l.addons.includes('abhimantrit'));
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     const err = {};
     if (form.name.trim().length < 2) err.name = true;
@@ -49,9 +87,18 @@ export default function CheckoutPage() {
     if (!/^\d{6}$/.test(form.pincode)) err.pincode = true;
     setErrors(err);
     if (Object.keys(err).length) return;
-    const order = placeOrder({ ...form, phone: form.phone.replace(/\D/g, '').slice(-10) }, payment);
-    setDone(order);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setBusy(true);
+    setSubmitError(null);
+    try {
+      const order = await placeOrder({ ...form, name: form.name.trim(), phone: form.phone.replace(/\D/g, '').slice(-10), email: form.email.trim() }, payment);
+      setDone(order);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      if (payment === 'online' || order.gateway) startPayment(order);
+    } catch (err) {
+      setSubmitError(authErrorMessage(err) || { en: 'Could not place the order. Please try again.', hi: 'ऑर्डर नहीं हो सका। कृपया पुनः प्रयास करें।' });
+    } finally {
+      setBusy(false);
+    }
   };
 
   if (done) {
@@ -61,7 +108,7 @@ export default function CheckoutPage() {
           <CheckCircle2 size={56} aria-hidden="true" />
           <h1>{t({ en: 'Order placed!', hi: 'ऑर्डर हो गया!' })}</h1>
           <p>
-            {t({ en: 'Order number', hi: 'ऑर्डर संख्या' })}: <strong>{done.id}</strong>
+            {t({ en: 'Order number', hi: 'ऑर्डर संख्या' })}: <strong>{done.orderNo}</strong>
           </p>
           <p>
             {t({
@@ -71,10 +118,26 @@ export default function CheckoutPage() {
           </p>
           <p className={styles.bigPrice}>{formatINR(done.totals.total)}</p>
           <p className={styles.small}>
-            {done.payment === 'cod'
-              ? t({ en: 'Pay in cash when it arrives.', hi: 'डिलीवरी पर नकद भुगतान करें।' })
-              : t({ en: 'A UPI payment link will be sent to your phone.', hi: 'आपके फ़ोन पर UPI भुगतान लिंक भेजा जाएगा।' })}
+            {pay.state === 'paid' || done.paymentStatus === 'paid'
+              ? t({ en: 'Payment received. Thank you!', hi: 'भुगतान प्राप्त हुआ। धन्यवाद!' })
+              : done.paymentMethod === 'cod'
+                ? t({ en: 'Pay in cash when it arrives.', hi: 'डिलीवरी पर नकद भुगतान करें।' })
+                : done.paymentMethod === 'online' || done.gateway
+                  ? pay.state === 'paying'
+                    ? t({ en: 'Opening secure payment…', hi: 'सुरक्षित भुगतान खुल रहा है…' })
+                    : t({ en: 'Your order is saved. Complete the payment to confirm it faster.', hi: 'आपका ऑर्डर सहेजा गया है। जल्दी पुष्टि हेतु भुगतान पूरा करें।' })
+                  : t({ en: 'A UPI payment link will be sent to your phone.', hi: 'आपके फ़ोन पर UPI भुगतान लिंक भेजा जाएगा।' })}
           </p>
+          {pay.error && (
+            <p className="error-text" role="alert">
+              {t(pay.error)}
+            </p>
+          )}
+          {(done.paymentMethod === 'online' || done.gateway) && pay.state !== 'paid' && pay.state !== 'paying' && done.paymentStatus !== 'paid' && (
+            <button type="button" className="btn btn-primary" onClick={() => startPayment(done)}>
+              <CreditCard size={16} aria-hidden="true" /> {t({ en: `Pay ${formatINR(done.totals.total)} now`, hi: `अभी ${formatINR(done.totals.total)} भुगतान करें` })}
+            </button>
+          )}
           <div className={styles.successActions}>
             <Link href="/ratna-shop/orders" className="btn btn-primary">
               {t({ en: 'View my orders', hi: 'मेरे ऑर्डर देखें' })}
@@ -88,7 +151,7 @@ export default function CheckoutPage() {
     );
   }
 
-  if (loaded && lines.length === 0) {
+  if (loaded && lines.length === 0 && !busy) {
     return (
       <div className={`container page-top ${styles.page}`}>
         <div className={styles.emptyBox}>
@@ -128,7 +191,7 @@ export default function CheckoutPage() {
               <div className="field">
                 <label htmlFor="co-state">{t({ en: 'State', hi: 'राज्य' })}</label>
                 <select id="co-state" className="input" value={form.state} onChange={set('state')}>
-                  {STATES.map((s) => (
+                  {states.map((s) => (
                     <option key={s}>{s}</option>
                   ))}
                 </select>
@@ -155,7 +218,8 @@ export default function CheckoutPage() {
             <h2>{t({ en: 'Payment', hi: 'भुगतान' })}</h2>
             {[
               ['cod', { en: 'Cash on delivery', hi: 'कैश ऑन डिलीवरी' }, { en: 'Pay when the stone arrives', hi: 'रत्न मिलने पर भुगतान करें' }],
-              ['upi', { en: 'UPI / online', hi: 'UPI / ऑनलाइन' }, { en: 'We send a secure payment link after confirming your order', hi: 'ऑर्डर पुष्टि के बाद सुरक्षित भुगतान लिंक भेजा जाएगा' }],
+              ['online', { en: 'Pay online now', hi: 'अभी ऑनलाइन भुगतान' }, { en: 'UPI, cards, net banking — secure Razorpay checkout', hi: 'UPI, कार्ड, नेट बैंकिंग — सुरक्षित Razorpay भुगतान' }],
+              ['upi', { en: 'UPI payment link', hi: 'UPI भुगतान लिंक' }, { en: 'We send a secure payment link after confirming your order', hi: 'ऑर्डर पुष्टि के बाद सुरक्षित भुगतान लिंक भेजा जाएगा' }],
             ].map(([id, label, note]) => (
               <label key={id} className={styles.addon}>
                 <input type="radio" name="payment" checked={payment === id} onChange={() => setPayment(id)} />
@@ -184,8 +248,16 @@ export default function CheckoutPage() {
               </li>
             ))}
           </ul>
-          <button type="submit" className="btn btn-primary btn-block">
-            <Lock size={16} aria-hidden="true" /> {t({ en: `Place order · ${formatINR(totals.total)}`, hi: `ऑर्डर करें · ${formatINR(totals.total)}` })}
+          {submitError && (
+            <p className="error-text" role="alert">
+              {t(submitError)}
+            </p>
+          )}
+          <button type="submit" className="btn btn-primary btn-block" disabled={busy}>
+            <Lock size={16} aria-hidden="true" />{' '}
+            {busy
+              ? t({ en: 'Placing order…', hi: 'ऑर्डर हो रहा है…' })
+              : t({ en: `Place order · ${formatINR(totals.total)}`, hi: `ऑर्डर करें · ${formatINR(totals.total)}` })}
           </button>
         </Summary>
       </form>
