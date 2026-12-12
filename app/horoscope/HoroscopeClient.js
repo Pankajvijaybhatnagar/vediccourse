@@ -8,6 +8,7 @@ import { SIGNS, getSign, ELEMENTS, localizeSign } from '@/lib/zodiac';
 import { getHoroscope } from '@/lib/horoscope';
 import { useLang } from '@/lib/i18n';
 import useToday from '@/lib/useToday';
+import { mergeHoroscope, useServerHoroscope } from '@/lib/remote';
 import styles from './horoscope.module.css';
 
 const PERIODS = [
@@ -26,7 +27,8 @@ export default function HoroscopeClient() {
   const sign = localizeSign(getSign(slug), lang);
   const locale = lang === 'hi' ? 'hi-IN' : 'en-IN';
 
-  const reading = useMemo(() => (today ? getHoroscope(slug, period, today) : null), [slug, period, today]);
+  const server = useServerHoroscope(slug, period, today);
+  const reading = useMemo(() => (today ? mergeHoroscope(getHoroscope(slug, period, today), server) : null), [slug, period, today, server]);
   const match = reading ? localizeSign(reading.match, lang) : null;
 
   const chooseSign = (s) => {

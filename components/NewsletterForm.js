@@ -2,21 +2,32 @@
 
 import { useState } from 'react';
 import { useLang } from '@/lib/i18n';
+import { subscribeNewsletter } from '@/lib/services/site';
+import { authErrorMessage } from '@/components/auth/errors';
 import styles from './Footer.module.css';
 
-export default function NewsletterForm() {
-  const { t } = useLang();
+/** Footer newsletter: POST /newsletter-subscribe { email, language, source: 'footer' } (idempotent). */
+export default function NewsletterForm({ source = 'footer' }) {
+  const { t, lang } = useLang();
   const [email, setEmail] = useState('');
-  const [status, setStatus] = useState('idle');
+  const [status, setStatus] = useState('idle'); // idle | error | sending | done | failed
+  const [error, setError] = useState(null);
 
-  const submit = (e) => {
+  const submit = async (e) => {
     e.preventDefault();
-    if (!/^\S+@\S+\.\S+$/.test(email)) {
+    if (!/^\S+@\S+\.\S+$/.test(email.trim())) {
       setStatus('error');
       return;
     }
-    setStatus('done');
-    setEmail('');
+    setStatus('sending');
+    try {
+      await subscribeNewsletter({ email: email.trim(), language: lang, source });
+      setStatus('done');
+      setEmail('');
+    } catch (err) {
+      setError(authErrorMessage(err));
+      setStatus('failed');
+    }
   };
 
   if (status === 'done') {
@@ -31,6 +42,7 @@ export default function NewsletterForm() {
       <input
         id="newsletter-email"
         type="email"
+        autoComplete="email"
         className={`input ${status === 'error' ? 'invalid' : ''}`}
         placeholder={t({ en: 'Your email', hi: 'आपका ईमेल' })}
         value={email}
@@ -39,10 +51,15 @@ export default function NewsletterForm() {
           setStatus('idle');
         }}
       />
-      <button type="submit" className="btn btn-primary btn-sm">
-        {t({ en: 'Subscribe', hi: 'सब्सक्राइब' })}
+      <button type="submit" className="btn btn-primary btn-sm" disabled={status === 'sending'}>
+        {status === 'sending' ? t({ en: 'Subscribing…', hi: 'हो रहा है…' }) : t({ en: 'Subscribe', hi: 'सब्सक्राइब' })}
       </button>
       {status === 'error' && <span className="error-text">{t({ en: 'Please enter a valid email.', hi: 'कृपया सही ईमेल दर्ज करें।' })}</span>}
+      {status === 'failed' && error && (
+        <span className="error-text" role="alert">
+          {t(error)}
+        </span>
+      )}
     </form>
   );
 }

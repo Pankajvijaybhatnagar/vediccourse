@@ -8,6 +8,8 @@ import { CHAPTER_CARDS } from '@/lib/manobal/chapters';
 import Reveal from '@/components/Reveal';
 import HelpBanner from '@/components/manobal/HelpBanner';
 import PracticeTool from '@/components/manobal/PracticeTool';
+import SyncSettings from '@/components/manobal/SyncSettings';
+import useManobalSync, { useManobalProgressSync } from '@/lib/manobal/useManobalSync';
 import styles from './manobal.module.css';
 
 const p = (en, hi) => ({ en, hi });
@@ -51,6 +53,8 @@ export default function ManobalHub() {
   const { t } = useLang();
   const [done, setDone] = useState([]);
   const [tool, setTool] = useState('breathing');
+  const { on: synced } = useManobalSync();
+  useManobalProgressSync(setDone);
 
   useEffect(() => {
     try {
@@ -233,7 +237,11 @@ export default function ManobalHub() {
           <div className={styles.headCenter}>
             <span className="eyebrow">{t({ en: 'Mind toolkit', hi: 'मन के साधन' })}</span>
             <h2>{t({ en: 'Practise right here, right now', hi: 'यहीं, अभी अभ्यास करें' })}</h2>
-            <p>{t({ en: 'Everything you write stays private on your own device.', hi: 'आप जो भी लिखते हैं, वह केवल आपके अपने उपकरण पर निजी रहता है।' })}</p>
+            <p>
+              {synced
+                ? t({ en: 'Everything you write stays private: on this device and, encrypted, in your account (sync is on).', hi: 'आप जो भी लिखते हैं, वह निजी रहता है: इस उपकरण पर और एन्क्रिप्टेड रूप में आपके खाते में (सिंक चालू है)।' })
+                : t({ en: 'Everything you write stays private on your own device.', hi: 'आप जो भी लिखते हैं, वह केवल आपके अपने उपकरण पर निजी रहता है।' })}
+            </p>
           </div>
           <div className={styles.toolkit}>
             <div className={styles.toolTabs} role="tablist" aria-label={t({ en: 'Tools', hi: 'साधन' })}>
@@ -247,6 +255,7 @@ export default function ManobalHub() {
               <PracticeTool tool={tool} />
             </div>
           </div>
+          <SyncSettings />
         </section>
 
         {/* Feature cards */}
